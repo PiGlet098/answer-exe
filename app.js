@@ -5,13 +5,13 @@ const db=await new Promise((ok,no)=>{let r=indexedDB.open('answer-exe',1);r.onup
 function store(name,mode,fn){return new Promise((ok,no)=>{let t=db.transaction(name,mode),r=fn(t.objectStore(name));t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)})}
 const save=async d=>{d.updated=Date.now();let copy={...d};if(copy.pdfBytes){delete copy.blob;}return store('docs','readwrite',s=>s.put(copy))}, all=()=>store('docs','readonly',s=>s.getAll());
 let docs=await all(), history=await store('settings','readonly',s=>s.get('history'))||[], current=null,pdf=null,pg=1,zoom=1,dual=false,requested=[],filter='全部解答',editing=null,resolveEdit,renderToken=0;
-const groups={publisher:['康軒','翰林','南一','其他'],grade:['一上','一下','二上','二下','三上','三下','四上','四下','五上','五下','六上','六下'],subject:['國語','數學','自然','社會','英語','生活','其他'],type:['課本','習作','練習簿','作業簿','評量','測驗卷','其他']};
+const groups={publisher:['康軒','翰林','南一','其他'],grade:['一上','一下','二上','二下','三上','三下','四上','四下','五上','五下','六上','六下'],subject:['國語','數學','自然','社會','英語','生活','其他'],type:['課本','習作','練習簿','作業簿','評量','練習卷','測驗卷','其他']};
 const labels={title:'教材名稱',publisher:'出版社',grade:'年級學期',subject:'科目',type:'教材類型',version:'學年度／版本'};
-function norm(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/([一二三四五六123456])年級[第]?(上|下)學期/g,'$1$2').replace(/([1-6])([上下])/g,(_,n,t)=>'一二三四五六'[n-1]+t).replace(/國習|數習|國作|數作|自習/g,x=>({國習:'國語習作',數習:'數學習作',國作:'國語作業簿',數作:'數學作業簿',自習:'自然習作'})[x]).replace(/數練/g,'數學練習簿').replace(/數學練習(?!簿)/g,'數學練習簿').replace(/英文/g,'英語').replace(/國文/g,'國語')}
+function norm(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/([一二三四五六123456])年級[第]?(上|下)學期/g,'$1$2').replace(/(^|\D)([1-6])([上下])/g,(_,prefix,n,t)=>prefix+'一二三四五六'[n-1]+t).replace(/國習|數習|國作|數作|自習/g,x=>({國習:'國語習作',數習:'數學習作',國作:'國語作業簿',數作:'數學作業簿',自習:'自然習作'})[x]).replace(/數練/g,'數學練習簿').replace(/數學練習(?!簿|卷)/g,'數學練習簿').replace(/英文/g,'英語').replace(/國文/g,'國語')}
 function parse(s){s=norm(s);let m=s.match(/(?:p\s*|第\s*)(\d+)\s*(?:[-~～至–]\s*(\d+))?\s*頁?|(?:^|\s)(\d+)\s*(?:[-~～至–]\s*(\d+))?\s*頁?(?=\s|$)/), pages=[];if(m){let a=+(m[1]||m[3]),b=+(m[2]||m[4]||a);if(a>0&&b>=a&&b-a<500){pages=Array.from({length:b-a+1},(_,i)=>a+i);s=s.slice(0,m.index)+' '+s.slice(m.index+m[0].length)}}return {s,pages}}
-function match(d,q){let {s,pages}=parse(q),rest=s,score=0,exact=true;for(let [k,vals] of Object.entries(groups)){let v=vals.filter(x=>x!=='其他').find(x=>rest.includes(x));if(v){rest=rest.replace(v,'');if(d[k]===v)score+=5;else exact=false}}let hay=norm(Object.values(labels).map((_,i)=>d[Object.keys(labels)[i]]).join(' ')+' '+d.name+' '+Object.values(d.marks||{}).join(' '));for(let w of rest.trim().split(/\s+/).filter(Boolean)){if(hay.includes(w))score+=2;else exact=false}let hits=[...new Set(pages.flatMap(p=>Object.entries(d.map||{}).filter(([k,v])=>v.includes(p)).map(([k])=>+k)))].sort((a,b)=>a-b);if(pages.length){if(!pages.every(p=>Object.values(d.map||{}).some(v=>v.includes(p))))exact=false;score+=hits.length}return {d,exact,score,hits,pages}}
+function match(d,q){d=catalog(d);let {s,pages}=parse(q),rest=s,score=0,exact=true;for(let [k,vals] of Object.entries(groups)){let v=vals.filter(x=>x!=='其他').find(x=>rest.includes(x));if(v){rest=rest.replace(v,'');if(d[k]===v)score+=5;else exact=false}}let hay=norm(Object.values(labels).map((_,i)=>d[Object.keys(labels)[i]]).join(' ')+' '+d.name+' '+Object.values(d.marks||{}).join(' '));for(let w of rest.trim().split(/\s+/).filter(Boolean)){if(hay.includes(w))score+=2;else exact=false}let hits=[...new Set(pages.flatMap(p=>Object.entries(d.map||{}).filter(([k,v])=>v.includes(p)).map(([k])=>+k)))].sort((a,b)=>a-b);if(pages.length){if(!pages.every(p=>Object.values(d.map||{}).some(v=>v.includes(p))))exact=false;score+=hits.length}return {d,exact,score,hits,pages}}
 const facets=new Map();
-function accepts(d){
+function accepts(d){d=catalog(d);
  if(filter==='我的收藏')return d.favorite;
  if(filter==='最近開啟')return d.opened;
  return [...facets].every(([k,v])=>d[k]===v);
@@ -27,7 +27,7 @@ function folders(){
  panel.innerHTML=['全部解答','我的收藏','最近開啟','搜尋紀錄'].map((n,i)=>
  row(n,[docs.length,docs.filter(d=>d.favorite).length,docs.filter(d=>d.opened).length,history.length][i],!facets.size&&filter===n)).join('')+
  Object.entries(groups).map(([k,values])=>{
-   const pool=docs.filter(d=>[...facets].every(([f,v])=>f===k||d[f]===v));
+   const pool=docs.map(catalog).filter(d=>[...facets].every(([f,v])=>f===k||d[f]===v));
    return '<details data-key="'+k+'" '+(expanded.has(k)?'open':'')+'><summary>'+labels[k]+(facets.has(k)?' · '+esc(facets.get(k)):'')+'</summary>'+
    values.map(v=>row(v,pool.filter(d=>d[k]===v).length,facets.get(k)===v,k)).join('')+'</details>';
  }).join('');
@@ -48,13 +48,25 @@ matchMedia('(max-width:700px)').onchange=()=>{$('folders').hidden=false;document
 document.querySelector('nav').addEventListener('click',e=>{
  if(e.target.closest('button'))document.querySelector('nav details').open=false;
 });
-function showList(search=false){folders();renderToken++;$('viewer').style.display='none';$('list').style.display='block';document.body.classList.remove('reading');let q=$('q').value.trim();if(filter==='搜尋紀錄'&&!q){$('status').textContent='僅存此瀏覽器 ｜ '+history.length+' 筆搜尋紀錄';$('list').innerHTML=history.map((h,i)=>'<p><button data-history="'+i+'">'+esc(h.q)+'</button></p>').join('')||'<div id="empty">尚無搜尋紀錄</div>';return}let list=docs.filter(accepts).map(d=>match(d,q)).filter(x=>!q||x.exact||x.score>0).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(b.d.opened||0)-(a.d.opened||0));$('list').innerHTML=list.length?'<table><thead><tr><th>教材名稱</th><th>版本</th><th>年級</th><th>狀態</th></tr></thead><tbody>'+list.map(({d,exact,hits,pages})=>'<tr data-id="'+esc(d.id)+'"><td>▤ '+esc(d.title||d.name)+'</td><td>'+esc(d.publisher||'待確認')+' '+esc(d.version||'')+'</td><td>'+esc(d.grade||'待確認')+'</td><td>'+(pages.length?(hits.length?'教材 '+pages.filter(p=>Object.values(d.map||{}).some(v=>v.includes(p))).join('、')+' 頁'+(!exact?'（請確認版本或缺頁）':''):'找不到指定教材頁碼'):q&&!exact?'相近結果':Object.keys(d.map||{}).length?'已索引':'待索引')+(filter==='資料管理'?' <button data-edit="'+esc(d.id)+'">編輯</button> <button data-delete="'+esc(d.id)+'">刪除</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<div id="empty">'+(docs.length?'找不到符合的解答':'尚無解答，請上傳 PDF')+'</div>';$('status').textContent='僅存此瀏覽器 ｜ '+docs.length+' 個文件'+(q?' ｜ '+list.length+' 筆結果':'');let exact=list.filter(x=>x.exact);if(search===true&&q&&exact.length===1)openDoc(exact[0].d,exact[0].hits)}
+function showList(search=false){hideChoices();folders();renderToken++;$('viewer').style.display='none';$('list').style.display='block';document.body.classList.remove('reading');let q=$('q').value.trim();if(filter==='搜尋紀錄'&&!q){$('status').textContent='僅存此瀏覽器 ｜ '+history.length+' 筆搜尋紀錄';$('list').innerHTML=history.map((h,i)=>'<p><button data-history="'+i+'">'+esc(h.q)+'</button></p>').join('')||'<div id="empty">尚無搜尋紀錄</div>';return}let list=docs.filter(accepts).map(d=>match(d,q)).filter(x=>!q||x.exact||x.score>0).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(b.d.opened||0)-(a.d.opened||0));$('list').innerHTML=list.length?'<table><thead><tr><th>出版社</th><th>科目</th><th>年級</th><th>教材類型</th><th>狀態</th></tr></thead><tbody>'+list.map(({d,exact,hits,pages})=>'<tr data-id="'+esc(d.id)+'">'+cells(d)+'<td>'+(pages.length?(hits.length?'教材 '+pages.filter(p=>Object.values(d.map||{}).some(v=>v.includes(p))).join('、')+' 頁'+(!exact?'（請確認版本或缺頁）':''):'找不到指定教材頁碼'):q&&!exact?'相近結果':Object.keys(d.map||{}).length?'已索引':'待索引')+(filter==='資料管理'?' <button data-edit="'+esc(d.id)+'">編輯</button> <button data-delete="'+esc(d.id)+'">刪除</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<div id="empty">'+(docs.length?'找不到符合的解答':'尚無解答，請上傳 PDF')+'</div>';$('status').textContent='僅存此瀏覽器 ｜ '+docs.length+' 個文件'+(q?' ｜ '+list.length+' 筆結果':'');let exact=list.filter(x=>x.exact);if(search===true&&q&&exact.length===1&&exact[0].pages.length)openDoc(exact[0].d,exact[0].hits)}
 $('list').onclick=async e=>{let t=e.target;if(t.dataset.history!==undefined){let h=history[+t.dataset.history];$('q').value=h.q;facets.clear();filter='全部解答';folders();showList(true);return}if(t.dataset.delete){if(confirm('確定刪除這份解答？')){await store('docs','readwrite',s=>s.delete(t.dataset.delete));docs=await all();showList()}return}if(t.dataset.edit){await editDoc(docs.find(d=>d.id===t.dataset.edit));docs=await all();showList();return}let id=t.closest('tr')?.dataset.id;if(id){let d=docs.find(d=>d.id===id);let m=match(d,$('q').value);if(m.pages.length&&!m.hits.length){if(!confirm('尚無指定教材頁碼的對照。是否開啟原始 PDF 查看並設定頁碼？'))return;}openDoc(d,m.hits)}};
 async function record(q){if(!q)return;history=[{q},...history.filter(h=>h.q!==q)].slice(0,50);await store('settings','readwrite',s=>s.put(history,'history'));$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('')}
 document.querySelector('.search').onsubmit=e=>{e.preventDefault();if(filter==='搜尋紀錄')filter='全部解答';document.body.classList.remove('browse');folders();record($('q').value.trim());showList(true)};
 function verifiedMap(d){if(d.hash!=='c423a43f4d3ef9221938992c93989399eea93cf69c88c5ad8133d337ff6f5835'||d.count!==39||Object.keys(d.map||{}).length)return false;d.map=Object.fromEntries(Array.from({length:39},(_,i)=>[i+1,[i+2]]));return true}
 for(const d of docs){try{let changed=verifiedMap(d);if(!d.pdfBytes&&d.blob){d.pdfBytes=await d.blob.arrayBuffer();changed=true}if(changed)await save(d)}catch(e){console.warn('Legacy PDF needs repair',d.id,e)}}
-function infer(name,text){let s=norm(name+' '+text),d={title:name.replace(/\.pdf$/i,'')};for(let [k,vals] of Object.entries(groups))d[k]=vals.find(x=>x!=='其他'&&s.includes(x))||'';d.version=s.match(/\d{3}學年度/)?.[0]||name.match(/^(\d{3})[上下]/)?.[1]||'';return d}
+function catalog(d){
+ const guess=infer(d.name||'',d.title||'');
+ const row={...d};
+ for(const k of Object.keys(groups))row[k] ||= guess[k];
+ return row;
+}
+function parts(d){return [d.publisher,d.subject,d.grade,d.type]}
+function cells(d){
+ return parts(d).map((v,i)=>'<td>'+esc(v||'待確認')+
+ (i===3?'<small>'+esc([d.version,d.count?d.count+' 頁':''].filter(Boolean).join(' · '))+'</small>':'')+
+ (i===3&&filter==='資料管理'?'<small>'+esc(d.name)+'</small>':'')+'</td>').join('');
+}
+function infer(name,text){let s=norm(name+' '+text),d={title:name.replace(/\.pdf$/i,'')};for(let [k,vals] of Object.entries(groups))d[k]=vals.find(x=>x!=='其他'&&norm(name).includes(x))||vals.find(x=>x!=='其他'&&s.includes(x))||'';d.version=s.match(/\d{3}學年度/)?.[0]||name.match(/^(\d{3})[上下]/)?.[1]||'';return d}
 function pageMap(text){let out=[];for(let m of text.matchAll(/(?:\bp\.?\s*|第\s*)(\d{1,3})(?:\s*[-~～至–]\s*(\d{1,3}))?\s*頁?/gi)){let a=+m[1],b=+(m[2]||a);if(a>0&&b>=a&&b-a<20)for(let i=a;i<=b;i++)out.push(i)}return [...new Set(out)]}
 async function upload(files,source=null){let shared=null;const reuse=files.length>1&&confirm('批次上傳：沿用第一份文件的出版社、年級、科目、教材類型及版本？');for(let f of files){try{$('status').textContent='解析 '+f.name;let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(source){const existing=docs.find(d=>d.hash===hash);if(existing){if(!existing.fromInbox){existing.fromInbox=true;await save(existing)}return false}}if(docs.some(d=>d.hash===hash)&&!confirm('可能重複上傳，仍要新增？'))continue;let p=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise,map={},sample='';for(let i=1;i<=p.numPages;i++){$('status').textContent='解析 '+f.name+' '+i+'/'+p.numPages;let page=await p.getPage(i),t=(await page.getTextContent()).items.map(x=>x.str).join(' ');if(i<=3)sample+=t;let v=pageMap(t);if(v.length)map[i]=v}let d={id:crypto.randomUUID(),name:f.name,pdfBytes:bytes,hash,count:p.numPages,map,...infer(f.name,sample)};verifiedMap(d);await p.destroy();if(source){d.fromInbox=true;await save(d);docs.push(d);return true}if(shared)Object.assign(d,shared);if(await editDoc(d)){if(reuse&&!shared)shared=Object.fromEntries(['publisher','grade','subject','type','version'].map(k=>[k,d[k]]));}docs=await all()}catch(e){if(source)throw e;alert('上傳失敗：'+f.name+' '+e.message)}}showList()}
 function editDoc(d){editing=d;$('fields').innerHTML=Object.entries(labels).map(([k,v])=>'<label>'+v+(groups[k]?'<select name="'+k+'"><option value="">待確認</option>'+groups[k].map(x=>'<option '+(d[k]===x?'selected':'')+'>'+x+'</option>').join('')+'</select>':'<input name="'+k+'" value="'+esc(d[k])+'">')+'</label>').join('');$('mapping').value=Object.entries(d.map||{}).map(([k,v])=>k+':'+v.join(',')).join('\n');$('metaNote').textContent='共 '+d.count+' 張 PDF 頁面。'+(Object.keys(d.map||{}).length?'請確認頁碼對照。':'未辨識印刷頁碼：請查看原始文件第一頁的印刷頁碼，再使用下方快速設定產生索引。');$('modal').showModal();return new Promise(ok=>resolveEdit=ok)}
@@ -67,7 +79,7 @@ $('prev').onclick=()=>go(pg-1);$('next').onclick=()=>go(pg+1);$('page').onchange
 $('upload').onclick=$('quickUpload').onclick=()=>$('files').click();$('files').onchange=e=>{upload([...e.target.files]);e.target.value=''};document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();upload([...e.dataTransfer.files].filter(f=>/\.pdf$/i.test(f.name)))};$('toggle').onclick=()=>innerWidth<=700?document.body.classList.toggle('browse'):$('folders').hidden=!$('folders').hidden;$('manage').onclick=()=>{facets.clear();filter='資料管理';$('q').value='';folders();showList()};
 $('backup').onclick=async()=>{try{let data=[];for(let d of await all()){let {blob,pdfBytes,...meta}=d;data.push({...meta,bytes:Array.from(new Uint8Array((d.pdfBytes||await blob.arrayBuffer())))})}let url=URL.createObjectURL(new Blob([JSON.stringify({version:1,docs:data,history})],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='answer-exe-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){alert(e.message)}};
 $('restore').onclick=()=>$('restoreFile').click();$('restoreFile').onchange=async e=>{try{let b=JSON.parse(await e.target.files[0].text());if(b.version!==1||!Array.isArray(b.docs))throw Error('備份格式錯誤');if(!confirm('合併備份資料？相同文件 ID 將更新。'))return;for(let d of b.docs){let {bytes,...meta}=d;if(!Array.isArray(bytes)||!meta.id)throw Error('文件格式錯誤');await save({...meta,pdfBytes:new Uint8Array(bytes).buffer})}if(Array.isArray(b.history)){history=[...b.history,...history].filter((h,i,a)=>h&&typeof h.q==='string'&&a.findIndex(x=>x.q===h.q)===i).slice(0,50);await store('settings','readwrite',s=>s.put(history,'history'));$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('')}docs=await all();showList()}catch(e){alert('還原失敗：'+e.message)}};
-folders();showList();$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('');
+initChoices();folders();showList();$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('');
 
 let pinch=null;function distance(t){return Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)}$('pages').addEventListener('touchstart',e=>{if(e.touches.length===2)pinch={start:distance(e.touches),zoom}},{passive:true});$('pages').addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();pinch.target=Math.max(.4,Math.min(3,pinch.zoom*distance(e.touches)/pinch.start));}},{passive:false});$('pages').addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){if(pinch.target){zoom=pinch.target;render().catch(e=>alert(e.message))}pinch=null}});
 
@@ -326,4 +338,56 @@ async function scan(folder){
   if(!token)$('pick').disabled=$('sync').disabled=true;
   dialog.oncancel=null;showList();
  }
+}
+
+function hideChoices(){
+ const box=$('choices');if(box)box.hidden=true;
+ $('q').setAttribute('aria-expanded','false');
+ $('q').removeAttribute('aria-activedescendant');
+}
+function initChoices(){
+ const q=$('q'),box=document.createElement('div');
+ q.removeAttribute('list');box.id='choices';box.hidden=true;
+ q.setAttribute('role','combobox');q.setAttribute('aria-controls','choices');
+ q.setAttribute('aria-autocomplete','list');box.setAttribute('role','listbox');
+ q.after(box);
+ let index=-1,values=[];
+ function refresh(){
+   index=-1;hideChoices();
+   const {s,pages}=parse(q.value),tokens=s.trim().split(/\s+/).filter(Boolean);
+   const keys=new Set(),titles=new Set();
+   for(const d of docs.filter(accepts).map(catalog)){
+     const fields=parts(d).filter(x=>x&&x!=='其他'),title=fields.join(' ');
+     if(!title||!tokens.every(t=>title.replaceAll(' ','').includes(t)))continue;
+     for(const x of fields)if(!s.includes(x))keys.add(x);
+     titles.add(title);
+   }
+   const last=tokens.at(-1);if(last&&[...keys].some(x=>x.startsWith(last)))for(const x of keys)if(!x.startsWith(last))keys.delete(x);
+   const suffix=pages.length?' p'+pages[0]+(pages.length>1?'-'+pages.at(-1):''):'';
+   const keywords=[...keys].map(x=>{
+     const base=last&&x.startsWith(last)?tokens.slice(0,-1):tokens;
+     return [...base,x].join(' ')+suffix;
+   });
+   values=[...new Set([...keywords.slice(0,5),...[...titles].map(x=>x+suffix),...keywords.slice(5)])].slice(0,30);
+   if(!values.length)return;
+   box.innerHTML=values.map((v,i)=>'<div role="option" id="choice'+i+'" data-i="'+i+'">'+esc(v)+'</div>').join('');
+   box.style.left=q.offsetLeft+'px';box.style.width=q.offsetWidth+'px';
+   box.hidden=false;box.scrollTop=0;q.setAttribute('aria-expanded','true');
+ }
+ function choose(i){q.value=values[i]+' ';q.focus();hideChoices();showList()}
+ box.onmousedown=e=>e.preventDefault();
+ box.onclick=e=>{if(e.target.dataset.i!==undefined)choose(+e.target.dataset.i)};
+ q.oninput=q.onfocus=q.onclick=refresh;
+ q.onblur=()=>setTimeout(()=>{if(document.activeElement!==q)hideChoices()},180);
+ q.onkeydown=e=>{
+   if(e.isComposing)return;
+   if(e.key==='Escape'&&!box.hidden){e.preventDefault();hideChoices();return}
+   if(e.key==='Enter'&&index>=0&&!box.hidden){e.preventDefault();choose(index);return}
+   if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+   e.preventDefault();if(box.hidden)refresh();if(!values.length)return;
+   index=(index+(e.key==='ArrowDown'?1:index<0?0:-1)+values.length)%values.length;
+   [...box.children].forEach((b,i)=>b.setAttribute('aria-selected',String(i===index)));
+   q.setAttribute('aria-activedescendant',box.children[index].id);
+   box.children[index].scrollIntoView({block:'nearest'});
+ };
 }
