@@ -132,6 +132,7 @@ $('rail').addEventListener('click',e=>{
 
 let token='',expires=0;
 const driveUrl='https://www.googleapis.com/drive/v3/files';
+$('apiKey').placeholder='只保留到此分頁關閉，選取 PDF 時需要';
 const notice=s=>$('notice').textContent=s;
 function session(value='',seconds=0){
  token=value;expires=Date.now()+seconds*1000;
@@ -145,9 +146,9 @@ function script(src){
  });
 }
 $('client').value=localStorage.getItem('answer.client')||'';
-$('apiKey').value=localStorage.getItem('answer.key')||'';
+$('apiKey').value=sessionStorage.getItem('answer.key')||'';
 $('cloud').onclick=async()=>{
- $('drive').showModal();$('settings').open=!$('client').value;
+ $('drive').showModal();$('settings').open=!$('client').value||!$('apiKey').value;
  $('connect').disabled=true;
  try{
    if(!window.google?.accounts)await script('https://accounts.google.com/gsi/client');
@@ -155,11 +156,11 @@ $('cloud').onclick=async()=>{
  }catch(e){notice(e.message)}
 };
 $('dismiss').onclick=()=>$('drive').close();
-$('disconnect').onclick=()=>{if(token)google.accounts.oauth2.revoke(token,()=>{});session()};
+$('disconnect').onclick=()=>{if(token)google.accounts.oauth2.revoke(token,()=>{});session();sessionStorage.removeItem('answer.key');$('apiKey').value=''};
 $('connect').onclick=()=>{
  const id=$('client').value.trim();
  if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id))return notice('請先設定網頁 OAuth 用戶端 ID');
- localStorage.setItem('answer.client',id);localStorage.setItem('answer.key',$('apiKey').value.trim());
+ localStorage.setItem('answer.client',id);sessionStorage.setItem('answer.key',$('apiKey').value.trim());
  session();
  google.accounts.oauth2.initTokenClient({
   client_id:id,scope:'https://www.googleapis.com/auth/drive.file',include_granted_scopes:false,
@@ -176,8 +177,8 @@ async function api(url,options={}){
 const media=id=>api(driveUrl+'/'+encodeURIComponent(id)+'?alt=media');
 $('pick').onclick=async()=>{
  try{
-  const key=localStorage.getItem('answer.key');
-  if(!key)return notice('請設定 Picker API 金鑰後重新登入');
+  const key=$('apiKey').value.trim();
+  if(!key)return notice('請展開設定並填入 Picker API 金鑰');
   if(!window.gapi)await script('https://apis.google.com/js/api.js');
   await new Promise(ok=>gapi.load('picker',ok));
   const p=google.picker;
