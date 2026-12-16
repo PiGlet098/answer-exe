@@ -89,9 +89,9 @@ function editDoc(d){editing=d;const shown=catalog(d);$('fields').innerHTML=Objec
 $('generate').onclick=()=>{let a=+$('pdfStart').value,b=+$('bookStart').value,n=+$('perPage').value;if(a<1||b<1||n<1||n>20)return;let lines=[];for(let i=a;i<=editing.count;i++)lines.push(i+':'+Array.from({length:n},(_,j)=>b+(i-a)*n+j).join(','));$('mapping').value=lines.join('\n')};
 $('meta').onsubmit=async e=>{e.preventDefault();try{let map={};for(let line of $('mapping').value.split('\n').filter(x=>x.trim())){let [k,v]=line.split(':');if(!v||+k<1||+k>editing.count||!Number.isInteger(+k))throw Error('頁碼格式錯誤');let nums=[];for(let part of v.split(',')){let m=part.trim().match(/^(\d+)(?:-(\d+))?$/);if(!m||+m[1]<1||+(m[2]||m[1])<+m[1]||+(m[2]||m[1])-+m[1]>500)throw Error('教材頁碼格式錯誤');for(let i=+m[1];i<=+(m[2]||m[1]);i++)nums.push(i)}map[+k]=nums}const values=Object.fromEntries(new FormData(e.target));if(values.type!==catalog(editing).type)editing.typeOverride=true;Object.assign(editing,values,{map});await save(editing);$('modal').close();resolveEdit(true)}catch(e){alert(e.message)}};$('cancel').onclick=()=>{$('modal').close();resolveEdit(false)};$('modal').oncancel=()=>resolveEdit(false);
 async function openDoc(d,hits=[]){try{current=await store('docs','readonly',s=>s.get(d.id))||d;d=current;let stage='';let bytes=d.pdfBytes;if(!bytes){if(!d.blob)throw Error('本機資料庫找不到 PDF 原始檔');try{bytes=await d.blob.arrayBuffer()}catch(e){throw Error('本機 PDF 檔案已無法讀取，請使用修復原始檔功能重新選取同一份 PDF（保留分類及索引）。'+e.message)}}if(!bytes.byteLength)throw Error('PDF 原始檔為空');if(pdf){await pdf.destroy().catch(()=>{});pdf=null;}pdf=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise;d.opened=Date.now();$('rail').hidden=true;requested=hits;pg=hits[0]||d.last||1;zoom=1;$('list').style.display='none';$('viewer').style.display='flex';document.body.classList.add('reading');$('docname').textContent=d.title;$('fav').textContent=d.favorite?'取消收藏':'收藏';await render()}catch(e){if(confirm('無法讀取 PDF：'+e.message+'\n是否重新選取原始 PDF 修復此文件？分類與頁碼索引將保留。')){let input=document.createElement('input');input.type='file';input.accept='application/pdf,.pdf';input.onchange=async()=>{try{let f=input.files[0];if(!f)return;let bytes=await f.arrayBuffer();let hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==d.hash)throw Error('不是原本的 PDF，未修改資料');d.pdfBytes=bytes;delete d.blob;await save(d);docs=await all();await openDoc(d,hits)}catch(err){alert('修復失敗：'+err.message)}};input.click()}}}
-async function render(){remember();let token=++renderToken,p=pdf;$('page').value=pg;$('total').textContent='/ '+p.numPages+' ｜ 教材 '+(current.map?.[pg]?.join(', ')||'未索引');$('pages').replaceChildren();let nums=requested.length?requested:dual?[pg,pg+1]:[pg];for(let i of nums.filter(x=>x<=p.numPages)){let page=await p.getPage(i);if(token!==renderToken)return;let base=page.getViewport({scale:1}),width=Math.max(200,$('pages').clientWidth-32)/(dual&&nums.length>1?2:1),scale=width/base.width*zoom,v=page.getViewport({scale:Math.min(scale*Math.min(devicePixelRatio,2),Math.sqrt(8000000/(base.width*base.height)),4096/Math.max(base.width,base.height))}),c=document.createElement('canvas');c.width=Math.max(1,Math.floor(v.width));c.height=Math.max(1,Math.floor(v.height));c.style.width=v.width/Math.min(devicePixelRatio,2)+'px';$('pages').append(c);await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise}}
+async function render(){lastWidth=$('pages').clientWidth;remember();$('leaveFull').textContent=pg+' / '+pdf.numPages+'　退出全螢幕';let token=++renderToken,p=pdf;$('page').value=pg;$('total').textContent='/ '+p.numPages+' ｜ 教材 '+(current.map?.[pg]?.join(', ')||'未索引');$('pages').replaceChildren();let nums=requested.length?requested:dual?[pg,pg+1]:[pg];for(let i of nums.filter(x=>x<=p.numPages)){let page=await p.getPage(i);if(token!==renderToken)return;let base=page.getViewport({scale:1}),width=Math.max(200,$('pages').clientWidth-($('viewer').classList.contains('focusMode')?0:32))/(dual&&nums.length>1?2:1),scale=width/base.width*zoom,v=page.getViewport({scale:Math.min(scale*Math.min(devicePixelRatio,2),Math.sqrt(8000000/(base.width*base.height)),4096/Math.max(base.width,base.height))}),c=document.createElement('canvas');c.width=Math.max(1,Math.floor(v.width));c.height=Math.max(1,Math.floor(v.height));c.style.width=v.width/Math.min(devicePixelRatio,2)+'px';$('pages').append(c);await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise}}
 function go(n){if(!pdf)return;requested=[];pg=Math.max(1,Math.min(pdf.numPages,Math.floor(n)||1));render().catch(e=>alert(e.message))}
-$('prev').onclick=()=>go(pg-1);$('next').onclick=()=>go(pg+1);$('page').onchange=()=>go(+$('page').value);$('plus').onclick=()=>{zoom=Math.min(3,zoom+.2);render()};$('minus').onclick=()=>{zoom=Math.max(.4,zoom-.2);render()};$('fit').onclick=()=>{zoom=1;render()};$('dual').onclick=()=>{dual=!dual;$('dual').textContent=dual?'單頁':'雙頁';render()};$('full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if($('viewer').requestFullscreen)$('viewer').requestFullscreen();else $('folders').hidden=!$('folders').hidden};$('back').onclick=()=>{Object.assign(docs.find(d=>d.id===current.id),current);showList()};$('fav').onclick=async()=>{current.favorite=!current.favorite;await save(current);$('fav').textContent=current.favorite?'取消收藏':'收藏'};$('edit').onclick=async()=>{await editDoc(current);$('docname').textContent=current.title;outline();render()};
+$('prev').onclick=()=>go(pg-1);$('next').onclick=()=>go(pg+1);$('page').onchange=()=>go(+$('page').value);$('plus').onclick=()=>{zoom=Math.min(3,zoom+.2);render()};$('minus').onclick=()=>{zoom=Math.max(.4,zoom-.2);render()};$('fit').onclick=()=>{zoom=1;render()};$('dual').onclick=()=>{dual=!dual;$('dual').textContent=dual?'單頁':'雙頁';render()};$('back').onclick=()=>{Object.assign(docs.find(d=>d.id===current.id),current);showList()};$('fav').onclick=async()=>{current.favorite=!current.favorite;await save(current);$('fav').textContent=current.favorite?'取消收藏':'收藏'};$('edit').onclick=async()=>{await editDoc(current);$('docname').textContent=current.title;outline();render()};
 $('upload').onclick=$('quickUpload').onclick=()=>$('files').click();$('files').onchange=e=>{upload([...e.target.files]);e.target.value=''};document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();upload([...e.dataTransfer.files].filter(f=>/\.pdf$/i.test(f.name)))};$('toggle').onclick=()=>innerWidth<=700?document.body.classList.toggle('browse'):$('folders').hidden=!$('folders').hidden;$('manage').onclick=()=>{facets.clear();filter='資料管理';$('q').value='';folders();showList()};
 $('backup').onclick=async()=>{try{let data=[];for(let d of await all()){let {blob,pdfBytes,...meta}=d;data.push({...meta,bytes:Array.from(new Uint8Array((d.pdfBytes||await blob.arrayBuffer())))})}let url=URL.createObjectURL(new Blob([JSON.stringify({version:1,docs:data,history})],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='answer-exe-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){alert(e.message)}};
 $('restore').onclick=()=>$('restoreFile').click();$('restoreFile').onchange=async e=>{try{let b=JSON.parse(await e.target.files[0].text());if(b.version!==1||!Array.isArray(b.docs))throw Error('備份格式錯誤');if(!confirm('合併備份資料？相同文件 ID 將更新。'))return;for(let d of b.docs){let {bytes,...meta}=d;if(!Array.isArray(bytes)||!meta.id)throw Error('文件格式錯誤');await save({...meta,pdfBytes:new Uint8Array(bytes).buffer})}if(Array.isArray(b.history)){history=[...b.history,...history].filter((h,i,a)=>h&&typeof h.q==='string'&&a.findIndex(x=>x.q===h.q)===i).slice(0,50);await store('settings','readwrite',s=>s.put(history,'history'));$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('')}docs=await all();showList()}catch(e){alert('還原失敗：'+e.message)}};
@@ -462,3 +462,65 @@ library.addEventListener('click',e=>{
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('tr.revealed'))library.querySelector('.revealed')?.classList.remove('revealed');
 });
+
+const surface=$('pages'),readerView=$('viewer');
+let tap=null,resizeTimer;
+surface.addEventListener('pointerdown',e=>{
+ tap=e.isPrimary&&e.button===0?{x:e.clientX,y:e.clientY,id:e.pointerId,time:e.timeStamp}:null;
+});
+surface.addEventListener('pointermove',e=>{
+ if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;
+});
+surface.addEventListener('pointercancel',()=>{tap=null});
+surface.addEventListener('touchcancel',()=>{tap=null;pinch=null});
+surface.addEventListener('pointerup',e=>{
+ const t=tap;tap=null;
+ if(!t||t.id!==e.pointerId||pinch||e.timeStamp-t.time>400||
+    Math.hypot(e.clientX-t.x,e.clientY-t.y)>10)return;
+ const rect=surface.getBoundingClientRect();
+ const x=(e.clientX-rect.left)/rect.width;
+ if(x<0.3&&pg>1)go(pg-1);
+ else if(x>0.7&&pg<pdf.numPages)go(pg+1);
+ else if(x>=0.3&&x<=0.7&&readerView.classList.contains('focusMode'))
+   $('leaveFull').hidden=!$('leaveFull').hidden;
+});
+function nativeReader(){
+ return (document.fullscreenElement||document.webkitFullscreenElement)===readerView;
+}
+function focusReader(on){
+ readerView.classList.toggle('focusMode',on);
+ $('leaveFull').hidden=!on;
+ if(on)$('rail').hidden=true;
+ render().catch(e=>alert(e.message));
+}
+$('full').onclick=async()=>{
+ focusReader(true);
+ try{
+  const request=readerView.requestFullscreen||readerView.webkitRequestFullscreen;
+  if(request)await request.call(readerView);
+ }catch{ /* Keep the in-page reader when native fullscreen is unavailable. */ }
+};
+$('leaveFull').onclick=async()=>{
+ if(nativeReader()){
+  const leave=document.exitFullscreen||document.webkitExitFullscreen;
+  try{await leave.call(document)}catch{return}
+ }
+ if(readerView.classList.contains('focusMode'))focusReader(false);
+};
+for(const event of ['fullscreenchange','webkitfullscreenchange'])
+ document.addEventListener(event,()=>{
+  if(!nativeReader()&&readerView.classList.contains('focusMode'))focusReader(false);
+ });
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!nativeReader()&&readerView.classList.contains('focusMode'))focusReader(false);
+});
+let lastWidth=0;
+new ResizeObserver(()=>{
+ const width=surface.clientWidth;
+ if(width===lastWidth)return;
+ lastWidth=width;
+ clearTimeout(resizeTimer);
+ if(width)resizeTimer=setTimeout(()=>{
+  if(pdf&&surface.clientWidth&&document.body.classList.contains('reading'))render().catch(console.warn);
+ },140);
+}).observe(surface);
