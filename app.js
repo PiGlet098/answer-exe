@@ -5,9 +5,9 @@ const db=await new Promise((ok,no)=>{let r=indexedDB.open('answer-exe',1);r.onup
 function store(name,mode,fn){return new Promise((ok,no)=>{let t=db.transaction(name,mode),r=fn(t.objectStore(name));t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)})}
 const save=async d=>{d.updated=Date.now();let copy={...d};if(copy.pdfBytes){delete copy.blob;}return store('docs','readwrite',s=>s.put(copy))}, all=()=>store('docs','readonly',s=>s.getAll());
 let docs=await all(), history=await store('settings','readonly',s=>s.get('history'))||[], current=null,pdf=null,pg=1,zoom=1,dual=false,requested=[],filter='全部解答',editing=null,resolveEdit,renderToken=0;
-const groups={publisher:['康軒','翰林','南一','其他'],grade:['一上','一下','二上','二下','三上','三下','四上','四下','五上','五下','六上','六下'],subject:['國語','數學','自然','社會','英語','生活','其他'],type:['課堂練習','課本','習作','練習簿','作業簿','評量','練習卷','測驗卷','其他']};
+const groups={publisher:['康軒','翰林','南一','其他'],grade:['一上','一下','二上','二下','三上','三下','四上','四下','五上','五下','六上','六下'],subject:['國語','數學','自然','社會','英語','生活','其他'],type:['課堂練習','課本','習作','練習簿','作業簿','評量','考卷','其他']};
 const labels={title:'教材名稱',publisher:'出版社',grade:'年級學期',subject:'科目',type:'教材類型',version:'學年度／版本'};
-function norm(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/課[\s_.\-]*堂[\s_.\-]*練[\s_.\-]*習/g,'課堂練習').replace(/([一二三四五六123456])年級[第]?(上|下)學期/g,'$1$2').replace(/(^|\D)([1-6])([上下])/g,(_,prefix,n,t)=>prefix+'一二三四五六'[n-1]+t).replace(/國習|數習|國作|數作|自習/g,x=>({國習:'國語習作',數習:'數學習作',國作:'國語作業簿',數作:'數學作業簿',自習:'自然習作'})[x]).replace(/數練/g,'數學練習簿').replace(/數學練習(?!簿|卷)/g,'數學練習簿').replace(/英文/g,'英語').replace(/國文/g,'國語')}
+function norm(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/(?:單[\s_.-]*元|測[\s_.-]*驗|練[\s_.-]*習)[\s_.-]*卷/g,'考卷').replace(/課[\s_.\-]*堂[\s_.\-]*練[\s_.\-]*習/g,'課堂練習').replace(/([一二三四五六123456])年級[第]?(上|下)學期/g,'$1$2').replace(/(^|\D)([1-6])([上下])/g,(_,prefix,n,t)=>prefix+'一二三四五六'[n-1]+t).replace(/國習|數習|國作|數作|自習/g,x=>({國習:'國語習作',數習:'數學習作',國作:'國語作業簿',數作:'數學作業簿',自習:'自然習作'})[x]).replace(/數練/g,'數學練習簿').replace(/數學練習(?!簿|卷)/g,'數學練習簿').replace(/英文/g,'英語').replace(/國文/g,'國語')}
 function parse(s){s=norm(s);let m=s.match(/(?:p\s*|第\s*)(\d+)\s*(?:[-~～至–]\s*(\d+))?\s*頁?|(?:^|\s)(\d+)\s*(?:[-~～至–]\s*(\d+))?\s*頁?(?=\s|$)/), pages=[];if(m){let a=+(m[1]||m[3]),b=+(m[2]||m[4]||a);if(a>0&&b>=a&&b-a<500){pages=Array.from({length:b-a+1},(_,i)=>a+i);s=s.slice(0,m.index)+' '+s.slice(m.index+m[0].length)}}return {s,pages}}
 function match(d,q){d=catalog(d);let {s,pages}=parse(q),rest=s,score=0,exact=true;for(let [k,vals] of Object.entries(groups)){let v=vals.filter(x=>x!=='其他').find(x=>rest.includes(x));if(v){rest=rest.replace(v,'');if(d[k]===v)score+=5;else exact=false}}let hay=norm((d.book||'')+' '+Object.values(labels).map((_,i)=>d[Object.keys(labels)[i]]).join(' ')+' '+d.name+' '+Object.values(d.marks||{}).join(' '));for(let w of rest.trim().split(/\s+/).filter(Boolean)){if(hay.includes(w))score+=2;else exact=false}let hits=[...new Set(pages.flatMap(p=>Object.entries(d.map||{}).filter(([k,v])=>v.includes(p)).map(([k])=>+k)))].sort((a,b)=>a-b);if(pages.length){if(!pages.every(p=>Object.values(d.map||{}).some(v=>v.includes(p))))exact=false;score+=hits.length}return {d,exact,score,hits,pages}}
 const facets=new Map();
@@ -49,7 +49,7 @@ document.querySelector('nav').addEventListener('click',e=>{
  if(e.target.closest('button'))document.querySelector('nav details').open=false;
 });
 function showList(search=false){hideChoices();folders();renderToken++;$('viewer').style.display='none';$('list').style.display='block';document.body.classList.remove('reading');let q=$('q').value.trim();if(filter==='搜尋紀錄'&&!q){$('status').textContent='僅存此瀏覽器 ｜ '+history.length+' 筆搜尋紀錄';$('list').innerHTML=history.map((h,i)=>'<p><button data-history="'+i+'">'+esc(h.q)+'</button></p>').join('')||'<div id="empty">尚無搜尋紀錄</div>';return}let list=docs.filter(accepts).map(d=>match(d,q)).filter(x=>!q||x.exact||x.score>0).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(b.d.opened||0)-(a.d.opened||0));$('list').innerHTML=list.length?'<table><thead><tr><th>出版社</th><th>科目</th><th>年級</th><th>教材類型</th><th>狀態</th></tr></thead><tbody>'+list.map(({d,exact,hits,pages})=>'<tr data-id="'+esc(d.id)+'">'+cells(d)+'<td>'+(pages.length?(hits.length?'教材 '+pages.filter(p=>Object.values(d.map||{}).some(v=>v.includes(p))).join('、')+' 頁'+(!exact?'（請確認版本或缺頁）':''):'找不到指定教材頁碼'):q&&!exact?'相近結果':Object.keys(d.map||{}).length?'已索引':'待索引')+(filter==='資料管理'?' <button data-edit="'+esc(d.id)+'">編輯</button> <button data-delete="'+esc(d.id)+'">刪除</button>':'')+'</td></tr>').join('')+'</tbody></table>':'<div id="empty">'+(docs.length?'找不到符合的解答':'尚無解答，請上傳 PDF')+'</div>';$('status').textContent='僅存此瀏覽器 ｜ '+docs.length+' 個文件'+(q?' ｜ '+list.length+' 筆結果':'');let exact=list.filter(x=>x.exact);if(search===true&&q&&exact.length===1&&exact[0].pages.length)openDoc(exact[0].d,exact[0].hits)}
-$('list').onclick=async e=>{let t=e.target;if(t.dataset.history!==undefined){let h=history[+t.dataset.history];$('q').value=h.q;facets.clear();filter='全部解答';folders();showList(true);return}if(t.dataset.delete){if(confirm('確定刪除這份解答？')){await store('docs','readwrite',s=>s.delete(t.dataset.delete));docs=await all();showList()}return}if(t.dataset.edit){await editDoc(docs.find(d=>d.id===t.dataset.edit));docs=await all();showList();return}let id=t.closest('tr')?.dataset.id;if(id){let d=docs.find(d=>d.id===id);let m=match(d,$('q').value);if(m.pages.length&&!m.hits.length){if(!confirm('尚無指定教材頁碼的對照。是否開啟原始 PDF 查看並設定頁碼？'))return;}openDoc(d,m.hits)}};
+$('list').onclick=async e=>{let t=e.target;if(t.dataset.history!==undefined){let h=history[+t.dataset.history];$('q').value=h.q;facets.clear();filter='全部解答';folders();showList(true);return}if(t.dataset.delete){await removeBook(t.dataset.delete);return}if(t.dataset.edit){await editDoc(docs.find(d=>d.id===t.dataset.edit));docs=await all();showList();return}let id=t.closest('tr')?.dataset.id;if(id){let d=docs.find(d=>d.id===id);let m=match(d,$('q').value);if(m.pages.length&&!m.hits.length){if(!confirm('尚無指定教材頁碼的對照。是否開啟原始 PDF 查看並設定頁碼？'))return;}openDoc(d,m.hits)}};
 async function record(q){if(!q)return;history=[{q},...history.filter(h=>h.q!==q)].slice(0,50);await store('settings','readwrite',s=>s.put(history,'history'));$('suggestions').innerHTML=history.map(h=>'<option value="'+esc(h.q)+'">').join('')}
 document.querySelector('.search').onsubmit=e=>{e.preventDefault();if(filter==='搜尋紀錄')filter='全部解答';document.body.classList.remove('browse');folders();record($('q').value.trim());showList(true)};
 function verifiedMap(d){if(d.hash!=='c423a43f4d3ef9221938992c93989399eea93cf69c88c5ad8133d337ff6f5835'||d.count!==39||Object.keys(d.map||{}).length)return false;d.map=Object.fromEntries(Array.from({length:39},(_,i)=>[i+1,[i+2]]));return true}
@@ -70,6 +70,7 @@ function catalog(d){
  const guess=infer(d.name||'',d.title||'');
  const row={...d};
  for(const k of Object.keys(groups))row[k] ||= guess[k];
+ if(norm(row.type)==='考卷'||(!d.typeOverride&&norm(d.name).includes('考卷')))row.type='考卷';
  const book=fileBook(row);
  if(book==='課堂練習'&&!d.typeOverride)row.type=book;
  else if(book&&(!row.type||row.type==='其他'))row.book=book;
@@ -77,13 +78,13 @@ function catalog(d){
 }
 function parts(d){return [d.publisher,d.subject,d.grade,d.book||d.type]}
 function cells(d){
- return parts(d).map((v,i)=>'<td>'+esc(v||'待確認')+
+ return parts(d).map((v,i)=>'<td>'+(i===0?'<button class="swipeRemove" aria-label="刪除" data-delete="'+esc(d.id)+'"></button>':'')+esc(v||'待確認')+
  (i===3?'<small>'+esc([d.version,d.count?d.count+' 頁':''].filter(Boolean).join(' · '))+'</small>':'')+
  (i===3&&filter==='資料管理'?'<small>'+esc(d.name)+'</small>':'')+'</td>').join('');
 }
 function infer(name,text){let s=norm(name+' '+text),d={title:name.replace(/\.pdf$/i,'')};for(let [k,vals] of Object.entries(groups))d[k]=vals.find(x=>x!=='其他'&&norm(name).includes(x))||vals.find(x=>x!=='其他'&&s.includes(x))||'';d.version=s.match(/\d{3}學年度/)?.[0]||name.match(/^(\d{3})[上下]/)?.[1]||'';return d}
 function pageMap(text){let out=[];for(let m of text.matchAll(/(?:\bp\.?\s*|第\s*)(\d{1,3})(?:\s*[-~～至–]\s*(\d{1,3}))?\s*頁?/gi)){let a=+m[1],b=+(m[2]||a);if(a>0&&b>=a&&b-a<20)for(let i=a;i<=b;i++)out.push(i)}return [...new Set(out)]}
-async function upload(files,source=null){let shared=null;const reuse=files.length>1&&confirm('批次上傳：沿用第一份文件的出版社、年級、科目、教材類型及版本？');for(let f of files){try{$('status').textContent='解析 '+f.name;let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(source){const existing=docs.find(d=>d.hash===hash);if(existing){if(!existing.fromInbox){existing.fromInbox=true;await save(existing)}return false}}if(docs.some(d=>d.hash===hash)&&!confirm('可能重複上傳，仍要新增？'))continue;let p=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise,map={},sample='';for(let i=1;i<=p.numPages;i++){$('status').textContent='解析 '+f.name+' '+i+'/'+p.numPages;let page=await p.getPage(i),t=(await page.getTextContent()).items.map(x=>x.str).join(' ');if(i<=3)sample+=t;let v=pageMap(t);if(v.length)map[i]=v}let d={id:crypto.randomUUID(),name:f.name,pdfBytes:bytes,hash,count:p.numPages,map,...infer(f.name,sample)};verifiedMap(d);await p.destroy();if(source){d.fromInbox=true;await save(d);docs.push(d);return true}if(shared)Object.assign(d,shared);if(await editDoc(d)){if(reuse&&!shared)shared=Object.fromEntries(['publisher','grade','subject','type','version'].map(k=>[k,d[k]]));}docs=await all()}catch(e){if(source)throw e;alert('上傳失敗：'+f.name+' '+e.message)}}showList()}
+async function upload(files,source=null){let shared=null;const reuse=files.length>1&&confirm('批次上傳：沿用第一份文件的出版社、年級、科目、教材類型及版本？');for(let f of files){try{$('status').textContent='解析 '+f.name;let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(source?.version)await store('settings','readwrite',s=>s.put({version:source.version,hash},source.cacheKey));if(source&&await ignored(hash))return false;if(source){const existing=docs.find(d=>d.hash===hash);if(existing){if(!existing.fromInbox){existing.fromInbox=true;await save(existing)}return false}}if(docs.some(d=>d.hash===hash)&&!confirm('可能重複上傳，仍要新增？'))continue;let p=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise,map={},sample='';for(let i=1;i<=p.numPages;i++){$('status').textContent='解析 '+f.name+' '+i+'/'+p.numPages;let page=await p.getPage(i),t=(await page.getTextContent()).items.map(x=>x.str).join(' ');if(i<=3)sample+=t;let v=pageMap(t);if(v.length)map[i]=v}let d={id:crypto.randomUUID(),name:f.name,pdfBytes:bytes,hash,count:p.numPages,map,...infer(f.name,sample)};verifiedMap(d);await p.destroy();if(source){d.fromInbox=true;await save(d);docs.push(d);return true}if(shared)Object.assign(d,shared);if(await editDoc(d)){await store('settings','readwrite',s=>s.delete('removed:'+hash));if(reuse&&!shared)shared=Object.fromEntries(['publisher','grade','subject','type','version'].map(k=>[k,d[k]]));}docs=await all()}catch(e){if(source)throw e;alert('上傳失敗：'+f.name+' '+e.message)}}showList()}
 function editDoc(d){editing=d;const shown=catalog(d);$('fields').innerHTML=Object.entries(labels).map(([k,v])=>'<label>'+v+(groups[k]?'<select name="'+k+'"><option value="">待確認</option>'+groups[k].map(x=>'<option '+(shown[k]===x?'selected':'')+'>'+x+'</option>').join('')+'</select>':'<input name="'+k+'" value="'+esc(d[k])+'">')+'</label>').join('');$('mapping').value=Object.entries(d.map||{}).map(([k,v])=>k+':'+v.join(',')).join('\n');$('metaNote').textContent='共 '+d.count+' 張 PDF 頁面。'+(Object.keys(d.map||{}).length?'請確認頁碼對照。':'未辨識印刷頁碼：請查看原始文件第一頁的印刷頁碼，再使用下方快速設定產生索引。');$('modal').showModal();return new Promise(ok=>resolveEdit=ok)}
 $('generate').onclick=()=>{let a=+$('pdfStart').value,b=+$('bookStart').value,n=+$('perPage').value;if(a<1||b<1||n<1||n>20)return;let lines=[];for(let i=a;i<=editing.count;i++)lines.push(i+':'+Array.from({length:n},(_,j)=>b+(i-a)*n+j).join(','));$('mapping').value=lines.join('\n')};
 $('meta').onsubmit=async e=>{e.preventDefault();try{let map={};for(let line of $('mapping').value.split('\n').filter(x=>x.trim())){let [k,v]=line.split(':');if(!v||+k<1||+k>editing.count||!Number.isInteger(+k))throw Error('頁碼格式錯誤');let nums=[];for(let part of v.split(',')){let m=part.trim().match(/^(\d+)(?:-(\d+))?$/);if(!m||+m[1]<1||+(m[2]||m[1])<+m[1]||+(m[2]||m[1])-+m[1]>500)throw Error('教材頁碼格式錯誤');for(let i=+m[1];i<=+(m[2]||m[1]);i++)nums.push(i)}map[+k]=nums}const values=Object.fromEntries(new FormData(e.target));if(values.type!==catalog(editing).type)editing.typeOverride=true;Object.assign(editing,values,{map});await save(editing);$('modal').close();resolveEdit(true)}catch(e){alert(e.message)}};$('cancel').onclick=()=>{$('modal').close();resolveEdit(false)};$('modal').oncancel=()=>resolveEdit(false);
@@ -259,6 +260,7 @@ async function syncBooks(){
  const hashes=new Set([...local.keys(),...files.map(f=>f.appProperties.hash).filter(Boolean)]);
  let i=0;
  for(const hash of hashes){
+  if(await ignored(hash)){hashes.delete(hash);continue}
   if(!/^[a-f0-9]{64}$/.test(hash))throw Error('缺少有效 PDF 指紋');
   notice('同步教材 '+(++i)+' / '+hashes.size);
   const d=local.get(hash),find=kind=>files.find(f=>f.appProperties.hash===hash&&f.appProperties.kind===kind);
@@ -315,7 +317,7 @@ async function scan(folder){
  const restore=controls.map(el=>el.disabled);
  controls.forEach(el=>el.disabled=true);
  dialog.oncancel=e=>e.preventDefault();
- let added=0,skipped=0,failed=0,pageToken='';
+ let added=0,removed=0,skipped=0,failed=0,pageToken='';
  try{
   notice('正在確認資料夾…');
   const info=await (await api(driveUrl+'/'+folder+'?fields=name,mimeType,trashed')).json();
@@ -324,28 +326,32 @@ async function scan(folder){
   do{
    const params=new URLSearchParams({
     q:"'"+folder+"' in parents and trashed=false and mimeType='application/pdf'",
-    fields:'nextPageToken,files(id,name,mimeType,parents,trashed,sha256Checksum)',pageSize:100
+    fields:'nextPageToken,files(id,name,mimeType,parents,trashed,version,sha256Checksum)',pageSize:100
    });
    if(pageToken)params.set('pageToken',pageToken);
    const page=await (await api(driveUrl+'?'+params)).json();
    for(const f of page.files||[]){
     if(f.trashed||f.mimeType!=='application/pdf'||!f.parents?.includes(folder)||!/^[\w-]+$/.test(f.id))continue;
     try{
-     if(f.sha256Checksum&&seen.has(f.sha256Checksum)){
-      const d=docs.find(d=>d.hash===f.sha256Checksum);
+     const cacheKey='inboxHash:'+f.id;
+     const cached=f.version&&!f.sha256Checksum?await store('settings','readonly',s=>s.get(cacheKey)):null;
+     const fingerprint=f.sha256Checksum||(cached?.version===f.version?cached?.hash:null);
+     if(fingerprint&&await ignored(fingerprint)){removed++;continue}
+     if(fingerprint&&seen.has(fingerprint)){
+      const d=docs.find(d=>d.hash===fingerprint);
       if(d&&!d.fromInbox){d.fromInbox=true;await save(d)}
       skipped++;continue;
      }
      notice('匯入 '+f.name);
      const blob=await (await media(f.id)).blob();
-     if(await upload([new File([blob],f.name,{type:'application/pdf'})],true)){
+     if(await upload([new File([blob],f.name,{type:'application/pdf'})],{cacheKey,version:f.version})){
       added++;seen.add(docs.at(-1).hash);
      }else skipped++;
     }catch(e){if(!token)throw e;failed++}
    }
    pageToken=page.nextPageToken;
   }while(pageToken);
-  notice(info.name+' ｜ 新增 '+added+'，重複 '+skipped+'，失敗 '+failed+'。請核對分類和教材頁碼。');
+  notice(info.name+' ｜ 新增 '+added+'，重複 '+skipped+'，已移除 '+removed+'，失敗 '+failed+'。請核對分類和教材頁碼。');
  }catch(e){notice('掃描中斷，已新增 '+added+' 份。'+e.message)}
  finally{
   controls.forEach((el,i)=>el.disabled=restore[i]);
@@ -406,3 +412,53 @@ function initChoices(){
    box.children[index].scrollIntoView({block:'nearest'});
  };
 }
+
+function ignored(hash){
+ return store('settings','readonly',s=>s.get('removed:'+hash));
+}
+async function removeBook(id){
+ const d=docs.find(x=>x.id===id);
+ if(!d)return;
+ if(!confirm('刪除「'+(d.title||d.name)+'」及本機書籤、索引？\n雲端原檔保留。此瀏覽器不再自動匯入相同 PDF，手動收錄可恢復匯入。'))return;
+ try{
+  const hash=d.hash||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d.pdfBytes||await d.blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(['docs','settings'],'readwrite');
+   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+   tx.objectStore('settings').put(true,'removed:'+hash);
+   tx.objectStore('docs').delete(id);
+  });
+  docs=await all();showList();
+  $('status').textContent='已從本機刪除，保留雲端原檔。可手動收錄恢復匯入。';
+ }catch(e){alert('刪除失敗：'+e.message)}
+}
+let swipe,preventOpen;
+const library=$('list');
+library.addEventListener('pointerdown',e=>{
+ preventOpen=null;swipe=null;
+ const row=e.target.closest('tr[data-id]');
+ if(!row||!e.isPrimary||e.target.closest('button'))return;
+ swipe={row,x:e.clientX,y:e.clientY,id:e.pointerId};
+ row.setPointerCapture(e.pointerId);
+});
+library.addEventListener('pointercancel',()=>swipe=null);
+library.addEventListener('pointerup',e=>{
+ if(!swipe||e.pointerId!==swipe.id)return;
+ const {row,x,y}=swipe;swipe=null;
+ const dx=e.clientX-x,dy=e.clientY-y;
+ if(Math.abs(dx)<42||Math.abs(dx)<1.5*Math.abs(dy))return;
+ library.querySelector('.revealed')?.classList.remove('revealed');
+ row.classList.toggle('revealed',dx>0);
+ preventOpen=row;
+});
+library.addEventListener('click',e=>{
+ const row=e.target.closest('tr[data-id]');
+ if(!row||e.target.closest('button'))return;
+ if(row===preventOpen||row.classList.contains('revealed')){
+  if(row!==preventOpen)row.classList.remove('revealed');
+  preventOpen=null;e.stopImmediatePropagation();
+ }
+},true);
+document.addEventListener('pointerdown',e=>{
+ if(!e.target.closest('tr.revealed'))library.querySelector('.revealed')?.classList.remove('revealed');
+});
