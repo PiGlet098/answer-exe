@@ -1,69 +1,183 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Answer.exe — 解答資料室</title><style>
-*{box-sizing:border-box} [hidden]{display:none!important} :root{--paper:#f6efdf;--ink:#493b31;--accent:#b65f40;--line:#d8cbb6}body{margin:0;background:var(--paper);color:var(--ink);font:16px system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:transparent;padding:10px;cursor:pointer;min-height:44px}input,select,textarea{background:#fffaf0;border:1px solid var(--line);padding:10px;border-radius:5px;min-width:0}header{padding:18px 20px 8px;font-size:22px;font-weight:700;letter-spacing:1px}nav{display:flex;gap:16px;padding:0 20px 10px;font-size:14px}details{position:relative}summary{cursor:pointer;padding:8px 0}details div{position:absolute;z-index:10;background:#fffaf0;border:1px solid var(--line);min-width:160px;display:grid;box-shadow:0 4px 12px #493b3120}.window{height:calc(100dvh - 100px);display:flex;flex-direction:column}.title{display:none}.search{display:flex;gap:8px;padding:8px 20px 16px}.search input{flex:1;font-size:16px}.search button:first-of-type{background:var(--accent);color:white;border-radius:5px}.body{display:flex;flex:1;min-height:0}aside{width:180px;overflow:auto;border-right:1px solid var(--line);padding:8px 12px}aside div{padding:12px 8px;cursor:pointer}.selected{color:var(--accent);font-weight:700;background:#eadbc5}main{flex:1;min-width:0;overflow:auto}#list{padding:0 20px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:14px 8px;border-bottom:1px solid var(--line)}th{font-size:12px;color:#817668}tr[data-id]{cursor:pointer}#viewer{display:none;height:100%;flex-direction:column}.tools{display:flex;gap:4px;align-items:center;padding:4px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line)}.tools input{width:62px}.tools button{color:var(--accent)}#docname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pages{flex:1;overflow:auto;background:#e5dfd2;padding:4px;text-align:center;touch-action:pan-x pan-y}canvas{display:inline-block;background:white;margin:2px}footer{padding:6px 20px;font-size:12px;color:#817668}dialog{background:var(--paper);color:var(--ink);border:1px solid var(--line);width:min(600px,95vw);max-height:90dvh;overflow:auto}label{display:block;margin:10px 0}label input,label select{width:100%}#empty{padding:60px 10px;text-align:center;color:#817668}.reading aside,.reading header,.reading nav,.reading .search,.reading footer{display:none}.reading .window{height:100dvh}.reading #viewer{background:var(--paper)}.mobile-nav{display:none} @media(max-width:700px){header{padding:14px 16px 4px}nav{padding:0 16px 4px}.window{height:calc(100dvh - 90px)}.search{padding:8px 12px 12px}aside{display:none;position:absolute;z-index:8;background:var(--paper);width:min(260px,85vw);height:65dvh;box-shadow:3px 4px 12px #493b3130}body.browse aside{display:block}#list{padding:0 16px}thead{display:none}tbody,tr,td{display:block}tr{padding:12px 0;border-bottom:1px solid var(--line)}td{border:0;padding:2px 0;font-size:14px}td:first-child{font-size:16px;font-weight:600}td:nth-child(2),td:nth-child(3){display:inline-block;margin-right:10px;color:#817668}.mobile-nav{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}.reading .mobile-nav{display:none}.tools{gap:0;padding:2px 4px}.tools button{padding:8px}.tools #fit,.tools #dual,.tools #full{display:none}#total{font-size:12px}}
-
-:root{--paper:#faf8f2;--ink:#243e3a;--accent:#126356;--line:#dcded5}
-.window{height:100dvh}
-.search,nav{align-items:center;background:white;padding:10px 16px;border-bottom:1px solid var(--line)}
-.search strong{margin-right:14px;white-space:nowrap;font-size:19px}
-.search input{background:#f6f7f3;border-radius:10px}
-button:hover,summary:hover,tr[data-id]:hover{background:#e5eee8}
-button,.search button:first-of-type{border-radius:9px}
-#quickUpload{border:1px solid var(--accent);color:var(--accent)}
-nav{justify-content:space-between;padding:4px 20px}
-nav details div{right:0;background:white;border-radius:10px}
-aside{width:215px;background:#f0f2eb;padding:12px}
-aside button{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left}
-aside small{font-variant-numeric:tabular-nums;opacity:.8}
-aside details{border-top:1px solid var(--line);margin-top:7px}
-aside summary{padding:13px 8px;font-weight:bold}
-aside details button{padding-left:24px}
-.selected{background:var(--accent);color:white}
-.selected:hover{background:#174f48}
-main,.tools{background:white}
-footer{border-top:1px solid var(--line);color:#496059}
-.tools{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}
-.tools>*{flex-shrink:0}
-#docname{flex-shrink:1}
-@media(max-width:700px){.search{padding:8px;gap:4px}.search strong,#quickUpload{display:none}aside{max-height:calc(100dvh - 170px)}.tools #fit,.tools #dual,.tools #full{display:block}.tools:first-child{flex-wrap:wrap}#docname{order:-1;flex-basis:100%;padding:6px}}
-#reader{display:flex;flex:1;min-height:0;position:relative}
-#rail{width:178px;overflow:auto;padding:8px;background:white}
-#rail button{color:var(--accent);text-align:left;overflow-wrap:anywhere}
-#entries button{display:block;width:100%;font-size:14px}
-#entries .selected{color:white}
-#entries canvas{display:block;width:110px;margin:4px auto}
-#drive button,#jump button,#mark{background:#e1efe8;color:#125447}
-#drive p{line-height:1.6}
-#drive summary{color:var(--accent)}
-#drive output{display:block;margin:12px 0}
-@media(max-width:700px){#rail{position:absolute;inset:0 auto 0 0;z-index:4;box-shadow:4px 0 14px #0002}.tools:last-of-type{flex-wrap:wrap}nav{padding:2px 8px;gap:4px}#scope{flex:1;font-size:13px}#cloud{font-size:13px}}
-.search{position:relative}
-#choices{position:absolute;top:calc(100% - 8px);z-index:30;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #253c3524;max-height:min(38dvh,340px);overflow:auto;overscroll-behavior:contain}
-#choices div{padding:12px 14px;cursor:pointer;border-bottom:1px solid #eef0ed}
-#choices div:hover,#choices [aria-selected=true]{background:#e1efe8;color:#125447}
-#list td small{display:block;font-size:12px;color:#64746e;margin-top:4px;overflow-wrap:anywhere}
-#list td:first-child{font-weight:650;color:var(--accent)}
-#list td:last-child{font-size:13px;color:#68756f}
-@media(max-width:700px){
-#list tr[data-id]{display:grid;grid-template-columns:1fr 1fr 1fr 1.45fr;align-items:baseline}
-#list tr td{margin:0;font-size:15px;overflow-wrap:anywhere}
-#list td:last-child{grid-column:1/-1}
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>解答資料室</title>
+<style>
+:root{
+ --paper:#F0EDE4;--ink:#34332E;--soft:#E1DDD1;--sand:#C5BDA5;--sheet:#FCFBF7;
+ --quiet:color-mix(in srgb,var(--ink) 78%,var(--paper));--danger:#91453F;
+ --pad:max(5vw,calc((100vw - 1080px)/2));--ease:180ms ease;
+ font:16px/1.5 Inter,"PingFang TC","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;
+ color:var(--ink);background:var(--sheet);accent-color:var(--ink)
 }
-#list tr[data-id]{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
-#list tr[data-id] td:first-child{position:relative}
-#list .swipeRemove::before{content:"刪除"}
-#list .swipeRemove{display:none}
-#list .revealed td:first-child{color:transparent}
-#list .revealed .swipeRemove{display:block;position:absolute;top:50%;left:0;transform:translateY(-50%);background:#a33029;color:white;min-width:60px;padding:8px;z-index:1}
-#list .revealed{background:#fff1ea}
-
-#viewer #full{background:#126356;color:white;display:block}
-#viewer.focusMode{position:fixed;inset:0;z-index:50;height:100%;height:100dvh;width:100%;background:#202523}
-#viewer.focusMode .tools,#viewer.focusMode #rail{display:none}
-#viewer.focusMode #pages{background:#202523;padding:0}
-#viewer.focusMode canvas{margin:0;vertical-align:top}
-#leaveFull{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#132925d9;color:white;border-radius:24px;font-size:14px;white-space:nowrap;padding:10px 16px}
-@media(max-width:700px){#viewer .tools:first-child{flex-wrap:wrap;gap:0}#viewer .tools:first-child button{font-size:14px;padding:5px}#viewer #edit{font-size:14px}}
-</style><section class="window"><div class="title"><b>解答資料室</b></div><form class="search"><button id="toggle" type="button" aria-label="切換教材庫">☰</button><strong>解答資料室</strong><input id="q" aria-label="搜尋教材及頁碼" type="search" placeholder="翰林 數學 一上 練習卷" autocomplete="off" list="suggestions"><datalist id="suggestions"></datalist><button>搜尋</button><button type="button" id="quickUpload">＋ 收錄</button></form><nav><b id="scope"></b><button id="cloud">☁ Google Drive</button><details><summary>資料管理 ▾</summary><div><button id="manage">編輯與刪除</button><button id="upload">上傳解答</button><button id="backup">匯出備份</button><button id="restore">還原備份</button></div></details></nav><div class="body"><aside id="folders"></aside><main><div id="list"></div><div id="viewer"><div class="tools"><button id="back">返回</button><span id="docname"></span><button id="full">⛶ 全螢幕</button><button id="mark">＋ 書籤</button><button id="fav">收藏</button><button id="edit">編輯頁碼與資料</button></div><div class="tools"><button id="toc">目錄</button><form id="jump">教材 <input id="book" type="number" min="1" required aria-label="教材頁碼"><button>前往</button></form> PDF <button id="prev">◀</button><input id="page" type="number" min="1"><span id="total"></span><button id="next">▶</button><button id="minus">−</button><button id="plus">＋</button><button id="fit">適合寬度</button><button id="dual">雙頁</button></div><div id="reader"><section hidden id="rail"><button id="closeRail">關閉</button><strong>我的書籤</strong><div id="marks"></div><hr><strong>頁碼索引</strong><div id="entries"></div></section><div id="pages"></div><button id="leaveFull" hidden>退出全螢幕</button></div></div></main></div><footer id="status">就緒</footer><div class="mobile-nav"><button id="homeMobile">搜尋</button><button id="browseMobile">教材庫</button><button id="uploadMobile">收錄解答</button></div></section><input type="file" id="files" accept="application/pdf,.pdf" multiple hidden><input type="file" id="restoreFile" accept=".json" hidden><dialog id="modal"><form id="meta"><h3>文件資料</h3><div id="fields"></div><label>教材頁碼對照（每行：PDF頁:教材頁，例如 3:105-106）<textarea id="mapping" rows="5" style="width:100%"></textarea></label><label>快速設定：PDF起始頁 / 教材起始頁 / 每張教材頁數</label><div style="display:flex;gap:5px"><input id="pdfStart" type="number" value="1" min="1" style="width:30%"><input id="bookStart" type="number" value="1" min="1" style="width:30%"><input id="perPage" type="number" value="1" min="1" style="width:30%"><button type="button" id="generate">產生</button></div><p id="metaNote"></p><button>儲存</button> <button type="button" id="cancel">取消</button></form></dialog><dialog id="drive"><button id="dismiss" style="float:right">關閉</button><h3>私人 Google Drive</h3>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body,h1,h2,p{margin:0}
+button,input,select,textarea,summary{font:inherit;color:inherit;min-width:0}
+button,summary{cursor:pointer;border:0;background:none;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border-radius:7px;transition:background var(--ease),transform var(--ease),color var(--ease)}
+summary::-webkit-details-marker,input::-webkit-search-cancel-button{display:none}
+button:active,summary:active{transform:scale(.96)}
+button:disabled{color:var(--quiet);cursor:default}
+#reset:disabled{visibility:hidden}
+#scope{max-width:100%}
+#status:empty{display:none}
+#list>p button{white-space:normal;word-break:break-word}
+.tools #jump{flex-shrink:0}
+#fields input,#fields select{max-width:100%}
+:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.primary,#connect,#meta button:not([type]),#full,#jump button{background:var(--ink);color:var(--paper);font-weight:600}
+header{background:var(--paper);padding:20px var(--pad) 18px}
+.brand,nav,.search,.results,.line,.track,.tools,#jump,.item,.ops{display:flex;align-items:center}
+.brand,.results{justify-content:space-between}
+h1{display:flex;align-items:center;gap:12px;letter-spacing:.05em;font-size:23px;font-weight:800}
+h1 svg{width:32px;height:34px;stroke-width:2}
+nav{gap:6px}nav details{position:relative}nav summary,#favorites{padding:0}
+[aria-pressed=true] svg.star{fill:currentColor}
+.menu,#choices{position:absolute;z-index:20;background:var(--sheet);border:1px solid var(--sand);border-radius:9px;overflow:auto;max-height:min(50dvh,380px);padding:6px}
+.menu{right:0;top:100%;min-width:178px}
+.menu button{display:flex;width:100%;justify-content:start}
+.search{position:relative;margin:20px 0 14px;background:var(--sheet);border:1px solid var(--sand);border-radius:9px;min-height:56px;padding:0 5px}
+.search:focus-within{border-color:var(--ink);outline:1px solid var(--ink)}
+#q{flex:1;outline:none;background:transparent;border:0;height:48px;padding:0 4px}
+input::placeholder{color:var(--quiet)}
+#choices{top:calc(100% + 5px);z-index:12;left:0;width:100%;max-height:min(32dvh,295px)}
+#choices div{padding:11px 14px;cursor:pointer;border-radius:5px}
+#choices [aria-selected=true],#choices div:hover,.menu button:hover,nav summary:hover,#favorites:hover{background:var(--soft)}
+#folders{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:38px}
+.line{min-width:0;gap:16px}
+.line:not(.term,.subject){grid-column:1/-1}
+.line>b{flex:none;font-size:14px;letter-spacing:.08em;color:var(--quiet);width:56px;font-weight:600}
+.track{position:relative;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;min-width:0;padding:2px 0;isolation:isolate}
+.track::-webkit-scrollbar,.tools::-webkit-scrollbar{display:none}
+.track button{white-space:nowrap;flex:none;padding:0 8px;font-size:15px;position:relative}
+.track button[aria-pressed=true]{font-weight:750}
+.publisher .track button{border-radius:40px;background:var(--soft);padding:0 30px;font-size:16px}
+.publisher .track [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.grade{margin:9px 0;border-bottom:1px solid var(--sand);padding-bottom:9px}
+.grade .track{gap:clamp(10px,2vw,34px);height:70px}
+.grade button{font:550 29px/1 Arial,sans-serif;color:var(--quiet);width:78px;letter-spacing:-.04em;height:52px}
+.grade button:first-of-type{font-size:20px;letter-spacing:0}
+.grade button span{transition:transform var(--ease);display:block}
+.grade button[aria-pressed=true]{color:var(--ink);font-weight:800}
+.grade button[aria-pressed=true] span{transform:scale(1.23)}
+.grade i{position:absolute;left:0;width:78px;height:50px;border-radius:50px;background:var(--sand);z-index:-1;transition:transform 210ms ease}
+.line:not(.publisher,.grade) button{color:var(--quiet)}
+.line:not(.publisher,.grade) [aria-pressed=true]{color:var(--ink)}
+.line:not(.publisher,.grade) button:after{content:"";position:absolute;bottom:3px;left:8px;right:8px;height:2px;background:currentColor;transform:scaleX(0);transition:transform var(--ease)}
+.line:not(.publisher,.grade) [aria-pressed=true]:after{transform:scaleX(1)}
+main{background:var(--paper)}
+#results{border-radius:22px 22px 0 0;background:var(--sheet);padding:0 var(--pad)}
+.results{gap:10px;padding:14px 0 10px;border-bottom:1px solid var(--sand);flex-wrap:wrap}
+#scope{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+#count,small,footer,.sub,.info{font-size:14px;color:var(--quiet)}
+#count{white-space:nowrap;margin-right:auto;font-variant-numeric:tabular-nums}
+#reset{font-size:14px;padding:0 4px}
+.item{border-bottom:1px solid var(--soft);position:relative;padding:15px 0;cursor:pointer;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;gap:12px}
+.item .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.item strong{display:block;font-size:19px;font-weight:700;letter-spacing:.025em}
+.sub{display:block;margin-top:4px}
+.info{max-width:32%;overflow-wrap:anywhere}
+.ops button{padding:0}
+.swipeRemove{display:none}
+.revealed .swipeRemove{display:flex;flex:none;color:var(--sheet);background:var(--danger)}
+.danger{color:var(--danger)}
+#empty{padding:44px 0;text-align:center;color:var(--quiet)}
+#list>p{border-bottom:1px solid var(--soft);overflow-wrap:anywhere}
+footer{padding:14px var(--pad) calc(16px + env(safe-area-inset-bottom))}
+@keyframes reveal{from{opacity:.6;transform:translateY(3px)}}
+.enter{animation:reveal 160ms ease}
+@media(hover:hover){.item:hover,.ops button:hover,.tools button:not(#full):hover,#rail button:not(.selected):hover{background:var(--paper)}}
+dialog{width:min(560px,94vw);max-height:90dvh;overflow:auto;padding:24px;border:1px solid var(--sand);border-radius:15px;color:inherit;background:var(--sheet)}
+dialog::backdrop{background:var(--ink);opacity:.32}
+dialog h3{margin:6px 0 18px}dialog p,dialog small{display:block;margin:12px 0;line-height:1.7}
+dialog label{display:block;margin:12px 0;font-size:15px}
+dialog input,textarea,select,.tools input{font-size:16px;border:1px solid var(--sand);border-radius:6px;padding:9px;background:var(--sheet);min-height:44px}
+dialog label input,dialog select{width:100%;display:block;margin-top:4px}
+#autoScan{display:inline-block;vertical-align:middle;min-height:0}
+#fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#fields label{min-width:0;margin:6px 0}
+#fields label:first-child,#fields label:last-child{grid-column:1/-1}
+#meta>div:not(#fields){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}
+#meta>div:not(#fields) input{width:100%!important}
+#generate{grid-column:1/-1}
+dialog button,dialog summary{background:var(--soft);margin:3px 0}
+#notice{display:block;padding:12px 0}
+#actions button{display:flex;width:100%;margin-top:7px}
+#actions h3{overflow-wrap:anywhere}
+.reading header,.reading #results,.reading footer{display:none}
+#viewer{display:none;flex-direction:column;height:100vh;height:100dvh}
+.tools{padding:6px 12px;border-bottom:1px solid var(--sand);gap:4px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.tools>*{flex-shrink:0}
+.tools input{width:62px}
+#docname{white-space:normal;overflow-wrap:anywhere;flex:1;font-weight:650}
+#jump{gap:5px;margin-right:12px}
+#reader{display:flex;flex:1;min-height:0;position:relative}
+#pages{flex:1;min-width:0;overflow:auto;text-align:center;background:var(--sheet);touch-action:pan-x pan-y;padding:4px}
+canvas{display:inline-block;margin:2px}
+#rail{width:182px;overflow:auto;background:var(--paper);border-right:1px solid var(--sand);padding:8px}
+#rail button{display:block;width:100%;font-size:14px;overflow-wrap:anywhere}
+#rail strong{display:block;margin:10px}
+#rail hr{border:0;border-top:1px solid var(--sand)}
+#entries canvas{width:112px;display:block;margin:6px auto}
+#entries .selected{background:var(--sand);font-weight:700}
+#viewer.focusMode{position:fixed;inset:0;z-index:50;width:100%;background:var(--sheet)}
+.focusMode .tools,.focusMode #rail{display:none}
+.focusMode #pages{padding:0}
+.focusMode canvas{margin:0;vertical-align:top}
+#leaveFull{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);white-space:nowrap}
+@media(max-width:980px){
+ #folders{display:block}.track{gap:8px}.grade .track{gap:10px}
+ .grade button,.grade i{width:68px}
+}
+@media(max-width:700px){
+ :root{--pad:16px}
+ header{padding-top:10px;padding-bottom:9px}
+ h1{font-size:19px;gap:7px}h1 svg{width:25px}
+ nav{gap:0}.primary{padding:0 9px}
+ .search{min-height:48px;margin:10px 0}
+ .line{gap:5px;margin-right:calc(-1 * var(--pad))}
+ .line>b{font-size:13px;width:46px}
+ .track{gap:5px;padding-right:var(--pad)}
+ .track button{font-size:14px}
+ .publisher .track button{font-size:15px;padding:0 19px}
+ .grade{margin:4px 0;padding-bottom:4px}
+ .grade .track{height:56px;gap:5px}
+ .grade button,.grade i{width:58px;height:42px}
+ .grade button{font-size:24px;height:46px}.grade button:first-of-type{font-size:16px}
+ .results{padding:6px 0;gap:6px}
+ #scope{font-size:15px}
+ .item{display:grid;grid-template-columns:1fr auto;gap:3px;padding:12px 0}
+ .item strong{font-size:17px}
+ .sub,.info{font-size:13px;max-width:none}
+ .ops{grid-area:1/2/3/3}
+ .revealed{padding-left:68px}.revealed .swipeRemove{position:absolute;left:0}
+ .tools:first-child{flex-wrap:wrap;padding:4px 8px;gap:1px}
+ #docname{flex-basis:100%;order:-1;padding:4px 6px;font-size:14px}
+ .tools button{padding:0 8px;font-size:14px}
+ #rail{position:absolute;inset:0 auto 0 0;z-index:4}
+ dialog{padding:16px}
+}
+@media(max-width:360px){.primary span{display:none}nav .primary{padding:0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style></head><body>
+<header>
+<div class="brand">
+<h1><svg viewBox="0 0 32 34" aria-hidden="true"><path d="M3 5h19a6 6 0 0 1 0 12H10a6 6 0 0 0 0 12h19M3 11h19M10 23h19"/></svg>解答資料室</h1>
+<nav><button id="quickUpload" aria-label="新增文件" class="primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg><span>新增</span></button>
+<button id="favorites" aria-label="我的收藏" title="我的收藏"><svg class="star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z"/></svg></button>
+<details id="more"><summary aria-label="更多功能"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h.6M12 12h.6M20 12h.6" stroke-width="3"/></svg></summary>
+<div class="menu">
+<button data-view="最近開啟">最近開啟</button><button data-view="搜尋紀錄">搜尋紀錄</button>
+<button id="cloud">Google Drive</button><button data-view="資料管理">資料管理</button>
+<button id="backup">匯出備份</button><button id="restore">還原備份</button></div></details></nav></div>
+<form class="search" role="search">
+<button aria-label="搜尋"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg></button>
+<input id="q" enterkeyhint="search" type="search" autocomplete="off" aria-label="搜尋教材及頁碼" placeholder="搜尋教材、關鍵字或頁碼">
+<button id="clear" type="button" aria-label="清除搜尋" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+</form>
+<div id="folders" aria-label="篩選教材"></div></header>
+<main><section id="results"><div class="results"><span id="scope"></span><span id="count" aria-live="polite"></span><button id="reset"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>清除篩選</button></div><div id="list"></div></section>
+<div id="viewer"><div class="tools"><button id="back" aria-label="返回"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M3 12h18"/></svg></button><span id="docname"></span><button id="full"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg>全螢幕</button><button id="mark">新增書籤</button><button id="fav">收藏</button><button id="edit">編輯</button></div><div class="tools"><button id="toc">目錄</button><form id="jump">教材 <input id="book" type="number" min="1" required aria-label="教材頁碼"><button>前往</button></form> PDF <button id="prev" aria-label="上一頁"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button><input aria-label="PDF 頁碼" id="page" type="number" min="1"><span id="total"></span><button id="next" aria-label="下一頁"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button id="minus" aria-label="縮小"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button><button id="plus" aria-label="放大"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button><button id="fit">適合寬度</button><button id="dual">雙頁</button></div><div id="reader"><section hidden id="rail"><button id="closeRail">關閉</button><strong>我的書籤</strong><div id="marks"></div><hr><strong>頁碼索引</strong><div id="entries"></div></section><div id="pages"></div><button id="leaveFull" hidden>退出全螢幕</button></div></div></main><footer id="status" role="status"></footer>
+<dialog aria-labelledby="actionName" id="actions"><h3 id="actionName"></h3><button id="change">編輯頁碼與資料</button><button class="danger" id="remove">刪除</button><button id="dismissActions">取消</button></dialog>
+<input type="file" id="files" accept="application/pdf,.pdf" multiple hidden><input type="file" id="restoreFile" accept=".json" hidden><dialog aria-label="文件資料" id="modal"><form id="meta"><h3>文件資料</h3><div id="fields"></div><label>教材頁碼對照（每行：PDF頁:教材頁，例如 3:105-106）<textarea aria-label="教材頁碼對照" id="mapping" rows="5" style="width:100%"></textarea></label><label>快速設定：PDF起始頁 / 教材起始頁 / 每張教材頁數</label><div style="display:flex;gap:5px"><input aria-label="PDF 起始頁" id="pdfStart" type="number" value="1" min="1" style="width:30%"><input aria-label="教材起始頁" id="bookStart" type="number" value="1" min="1" style="width:30%"><input aria-label="每張教材頁數" id="perPage" type="number" value="1" min="1" style="width:30%"><button type="button" id="generate">產生</button></div><p id="metaNote"></p><button>儲存</button> <button type="button" id="cancel">取消</button></form></dialog><dialog aria-label="私人 Google Drive" id="drive"><button id="dismiss" style="float:right">關閉</button><h3>私人 Google Drive</h3>
 <p>從 LINE 分享 PDF 到自己的雲端硬碟，再用「選取 PDF」匯入。同步會備份本機教材與書籤，也會下載已備份的教材。刪除會在此瀏覽器停止自動匯入該 PDF，雲端原檔保留。可手動收錄恢復。</p>
 <details id="settings"><summary>設定 Google Cloud 專案</summary>
 <label>網頁 OAuth 用戶端 ID<input id="client"></label>
@@ -74,4 +188,4 @@ footer{border-top:1px solid var(--line);color:#496059}
 <small>勾選會要求整個 Drive 的唯讀權限。自動匯入只查這一層，不移動原檔。同步時只備份這些教材的索引，請保留原檔，其他裝置也要先匯入。</small>
 <button id="refreshInbox" disabled>重新掃描</button>
 <output id="notice" aria-live="polite">尚未連線</output>
-<button id="connect">登入 Google</button> <button disabled id="pick">選取 PDF</button> <button disabled id="sync">同步教材</button> <button id="disconnect">登出</button></dialog><script type="module" src="./app.js?v=13"></script></html>
+<button id="connect">登入 Google</button> <button disabled id="pick">選取 PDF</button> <button disabled id="sync">同步教材</button> <button id="disconnect">登出</button></dialog><script type="module" src="./app.js?v=14"></script></body></html>
