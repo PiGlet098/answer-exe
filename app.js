@@ -3,7 +3,8 @@ pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.1
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=await new Promise((ok,no)=>{let r=indexedDB.open('answer-exe',1);r.onupgradeneeded=()=>{r.result.createObjectStore('docs',{keyPath:'id'});r.result.createObjectStore('settings')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 function store(name,mode,fn){return new Promise((ok,no)=>{let t=db.transaction(name,mode),r=fn(t.objectStore(name));t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)})}
-const save=async d=>{d.updated=Date.now();let copy={...d};if(copy.pdfBytes){delete copy.blob;}return store('docs','readwrite',s=>s.put(copy))}, all=()=>store('docs','readonly',s=>s.getAll());
+let saved=()=>{};
+const save=async (d,localOnly=false)=>{if(!localOnly)delete d.freshScan;d.updated=Date.now();let copy={...d};if(copy.pdfBytes){delete copy.blob;}await store('docs','readwrite',s=>s.put(copy));if(!localOnly)saved(d.hash)}, all=()=>store('docs','readonly',s=>s.getAll());
 let docs=await all(), history=await store('settings','readonly',s=>s.get('history'))||[], current=null,pdf=null,pg=1,zoom=1,dual=false,requested=[],filter='全部解答',editing=null,resolveEdit,renderToken=0;
 const groups={publisher:['康軒','翰林','南一','其他'],grade:['一上','一下','二上','二下','三上','三下','四上','四下','五上','五下','六上','六下'],subject:['國語','數學','自然','社會','英語','生活','其他'],type:['課堂練習','課本','習作','練習簿','作業簿','評量','考卷','其他']};
 const labels={title:'教材名稱',publisher:'出版社',grade:'年級學期',subject:'科目',type:'教材類型',version:'學年度／版本'};
@@ -188,7 +189,7 @@ function catalog(d){
 function parts(d){return [d.publisher,d.subject,d.grade,d.book||d.type]}
 function infer(name,text){let s=norm(name+' '+text),d={title:name.replace(/\.pdf$/i,'')};for(let [k,vals] of Object.entries(groups))d[k]=vals.find(x=>x!=='其他'&&norm(name).includes(x))||vals.find(x=>x!=='其他'&&s.includes(x))||'';d.version=s.match(/\d{3}學年度/)?.[0]||name.match(/^(\d{3})[上下]/)?.[1]||'';return d}
 function pageMap(text){let out=[];for(let m of text.matchAll(/(?:\bp\.?\s*|第\s*)(\d{1,3})(?:\s*[-~～至–]\s*(\d{1,3}))?\s*頁?/gi)){let a=+m[1],b=+(m[2]||a);if(a>0&&b>=a&&b-a<20)for(let i=a;i<=b;i++)out.push(i)}return [...new Set(out)]}
-async function upload(files,source=null){let shared=null;const reuse=files.length>1&&confirm('批次上傳：沿用第一份文件的出版社、年級、科目、教材類型及版本？');for(let f of files){try{$('status').textContent='解析 '+f.name;let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(source?.version)await store('settings','readwrite',s=>s.put({version:source.version,hash},source.cacheKey));if(source&&await ignored(hash))return false;if(source){const existing=docs.find(d=>d.hash===hash);if(existing){if(!existing.fromInbox){existing.fromInbox=true;await save(existing)}return false}}if(docs.some(d=>d.hash===hash)&&!confirm('可能重複上傳，仍要新增？'))continue;let p=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise,map={},sample='';for(let i=1;i<=p.numPages;i++){$('status').textContent='解析 '+f.name+' '+i+'/'+p.numPages;let page=await p.getPage(i),t=(await page.getTextContent()).items.map(x=>x.str).join(' ');if(i<=3)sample+=t;let v=pageMap(t);if(v.length)map[i]=v}let d={id:crypto.randomUUID(),name:f.name,pdfBytes:bytes,hash,count:p.numPages,map,...infer(f.name,sample)};verifiedMap(d);await p.destroy();if(source){d.fromInbox=true;await save(d);docs.push(d);return true}if(shared)Object.assign(d,shared);if(await editDoc(d)){await store('settings','readwrite',s=>s.delete('removed:'+hash));if(reuse&&!shared)shared=Object.fromEntries(['publisher','grade','subject','type','version'].map(k=>[k,d[k]]));}docs=await all()}catch(e){if(source)throw e;alert('上傳失敗：'+f.name+' '+e.message)}}showList()}
+async function upload(files,source=null){let shared=null;const reuse=files.length>1&&confirm('批次上傳：沿用第一份文件的出版社、年級、科目、教材類型及版本？');for(let f of files){try{$('status').textContent='解析 '+f.name;let bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');if(source?.version)await store('settings','readwrite',s=>s.put({version:source.version,hash},source.cacheKey));if(source&&await ignored(hash))return false;if(source){const existing=docs.find(d=>d.hash===hash);if(existing){if(!existing.fromInbox){existing.fromInbox=true;await save(existing,true)}return false}}if(docs.some(d=>d.hash===hash)&&!confirm('可能重複上傳，仍要新增？'))continue;let p=await pdfjs.getDocument({data:new Uint8Array(bytes.slice(0)),isEvalSupported:false}).promise,map={},sample='';for(let i=1;i<=p.numPages;i++){$('status').textContent='解析 '+f.name+' '+i+'/'+p.numPages;let page=await p.getPage(i),t=(await page.getTextContent()).items.map(x=>x.str).join(' ');if(i<=3)sample+=t;let v=pageMap(t);if(v.length)map[i]=v}let d={id:crypto.randomUUID(),name:f.name,pdfBytes:bytes,hash,count:p.numPages,map,...infer(f.name,sample)};verifiedMap(d);await p.destroy();if(source){d.fromInbox=true;d.freshScan=true;await save(d,true);docs.push(d);return true}if(shared)Object.assign(d,shared);if(await editDoc(d)){await store('settings','readwrite',s=>s.delete('removed:'+hash));if(reuse&&!shared)shared=Object.fromEntries(['publisher','grade','subject','type','version'].map(k=>[k,d[k]]));}docs=await all()}catch(e){if(source)throw e;alert('上傳失敗：'+f.name+' '+e.message)}}showList()}
 function editDoc(d){editing=d;const shown=catalog(d);$('fields').innerHTML=Object.entries(labels).map(([k,v])=>'<label>'+v+(groups[k]?'<select name="'+k+'"><option value="">待確認</option>'+groups[k].map(x=>'<option '+(shown[k]===x?'selected':'')+'>'+x+'</option>').join('')+'</select>':'<input name="'+k+'" value="'+esc(d[k])+'">')+'</label>').join('');$('mapping').value=Object.entries(d.map||{}).map(([k,v])=>k+':'+v.join(',')).join('\n');$('metaNote').textContent='共 '+d.count+' 張 PDF 頁面。'+(Object.keys(d.map||{}).length?'請確認頁碼對照。':'未辨識印刷頁碼：請查看原始文件第一頁的印刷頁碼，再使用下方快速設定產生索引。');$('modal').showModal();return new Promise(ok=>resolveEdit=ok)}
 $('generate').onclick=()=>{let a=+$('pdfStart').value,b=+$('bookStart').value,n=+$('perPage').value;if(a<1||b<1||n<1||n>20)return;let lines=[];for(let i=a;i<=editing.count;i++)lines.push(i+':'+Array.from({length:n},(_,j)=>b+(i-a)*n+j).join(','));$('mapping').value=lines.join('\n')};
 $('meta').onsubmit=async e=>{e.preventDefault();try{let map={};for(let line of $('mapping').value.split('\n').filter(x=>x.trim())){let [k,v]=line.split(':');if(!v||+k<1||+k>editing.count||!Number.isInteger(+k))throw Error('頁碼格式錯誤');let nums=[];for(let part of v.split(',')){let m=part.trim().match(/^(\d+)(?:-(\d+))?$/);if(!m||+m[1]<1||+(m[2]||m[1])<+m[1]||+(m[2]||m[1])-+m[1]>500)throw Error('教材頁碼格式錯誤');for(let i=+m[1];i<=+(m[2]||m[1]);i++)nums.push(i)}map[+k]=nums}const values=Object.fromEntries(new FormData(e.target));if(values.type!==catalog(editing).type)editing.typeOverride=true;Object.assign(editing,values,{map});await save(editing);$('modal').close();resolveEdit(true)}catch(e){alert(e.message)}};$('cancel').onclick=()=>{$('modal').close();resolveEdit(false)};$('modal').oncancel=()=>resolveEdit(false);
@@ -207,7 +208,7 @@ function remember(){
  $('book').value=current.map?.[pg]?.[0]||'';
  $('mark').textContent=current.marks?.[pg]?'編輯書籤':'新增書籤';
  if(current.last!==pg||current.savedOpen!==current.opened){
-   current.last=pg;current.savedOpen=current.opened;
+   current.progressAt=Date.now();current.last=pg;current.savedOpen=current.opened;
    save(current).catch(e=>alert('閱讀位置儲存失敗 '+e.message));
  }
  for(const b of $('entries').children)b.classList.toggle('selected',+b.dataset.p===pg);
@@ -262,15 +263,33 @@ $('rail').addEventListener('click',e=>{
  if(n){if(innerWidth<=700)$('rail').hidden=true;go(+n)}
 });
 
-let token='',expires=0;
+let token='',expires=0,account='',activeFolder='',busy=false,expiryTimer,autoTimer;
+const dirty=new Set();
 const driveUrl='https://www.googleapis.com/drive/v3/files';
-$('apiKey').placeholder='只保留到此分頁關閉，選取 PDF 時需要';
+const driveScope='https://www.googleapis.com/auth/drive.file';
 const notice=s=>$('notice').textContent=s;
-function session(value='',seconds=0){
- $('refreshInbox').disabled=true;$('refreshInbox').onclick=null;
- token=value;expires=Date.now()+seconds*1000;
- $('pick').disabled=$('sync').disabled=!token;
- notice(token?'已登入，請選取 PDF 或同步教材':'尚未連線');
+const setting=k=>store('settings','readonly',s=>s.get(k));
+const putSetting=(k,v)=>store('settings','readwrite',s=>s.put(v,k));
+const stampKey=()=> 'answer.last.'+(account||localStorage.getItem('answer.lastAccount')||'');
+function status(label){
+ $('connection').textContent='Google Drive · '+(label||(!account?'未連線':dirty.size?'待同步':'已連線'));
+ const stamp=Math.max(Number(localStorage.getItem(stampKey())),Number(localStorage.getItem('answer.saved.'+(account||localStorage.getItem('answer.lastAccount')||''))));
+ $('lastSync').textContent=stamp?'上次同步 '+new Date(stamp).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'尚未同步';
+ $('sync').disabled=$('pick').disabled=$('disconnect').disabled=!account||busy;
+ $('connect').disabled=busy||!!account||!window.google?.accounts;
+ for(const key of ['client','inbox','autoScan'])$(key).disabled=busy||!!account;
+}
+function session(){
+ clearTimeout(expiryTimer);clearTimeout(autoTimer);
+ token=account=activeFolder='';expires=0;dirty.clear();
+ $('account').textContent='';notice('尚未連線');status();
+}
+function queueSync(hash){
+ if(!account||!hash)return;
+ dirty.add(hash);
+ clearTimeout(autoTimer);
+ if(!busy)status();
+ autoTimer=setTimeout(()=>runSync(false),1600);
 }
 function script(src){
  return new Promise((ok,no)=>{
@@ -278,42 +297,57 @@ function script(src){
   s.onerror=()=>no(Error('無法載入 Google 服務'));document.head.append(s);
  });
 }
-$('client').value=localStorage.getItem('answer.client')||'';
+$('client').value=localStorage.getItem('answer.client')||'314128853911-9iqm01u1ibjo5rb8kldbi3l0qml6dmi4.apps.googleusercontent.com';
 $('apiKey').value=sessionStorage.getItem('answer.key')||'';
 $('cloud').onclick=async()=>{
- $('drive').showModal();$('settings').open=!$('client').value||!$('apiKey').value;
- $('connect').disabled=true;
+ $('drive').showModal();$('settings').open=false;
  try{
-   if(!window.google?.accounts)await script('https://accounts.google.com/gsi/client');
-   $('connect').disabled=false;
+  if(!window.google?.accounts)await script('https://accounts.google.com/gsi/client');
+  $('connect').disabled=busy||!!account;
  }catch(e){notice(e.message)}
 };
 $('dismiss').onclick=()=>$('drive').close();
-$('disconnect').onclick=()=>{if(token)google.accounts.oauth2.revoke(token,()=>{});session();sessionStorage.removeItem('answer.key');$('apiKey').value=''};
+$('disconnect').onclick=()=>{
+ if(token)google.accounts.oauth2.revoke(token,()=>{});
+ session();sessionStorage.removeItem('answer.key');$('apiKey').value='';
+};
 $('connect').onclick=()=>{
  const id=$('client').value.trim();
  if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id))return notice('請先設定網頁 OAuth 用戶端 ID');
- localStorage.setItem('answer.client',id);sessionStorage.setItem('answer.key',$('apiKey').value.trim());
  const folder=$('autoScan').checked?folderId($('inbox').value):'';
  if($('autoScan').checked&&!folder)return notice('請填入有效的 Google Drive 資料夾連結或 ID');
- localStorage.setItem('answer.inbox',folder);
- session();
+ localStorage.setItem('answer.client',id);sessionStorage.setItem('answer.key',$('apiKey').value.trim());
+ $('connect').disabled=true;
  google.accounts.oauth2.initTokenClient({
-  client_id:id,scope:'https://www.googleapis.com/auth/drive.file'+(folder?' '+readScope:''),include_granted_scopes:false,
+  client_id:id,scope:driveScope+(folder?' '+readScope:''),include_granted_scopes:false,
   callback:async r=>{
-   if(r.error)return notice(r.error);
-   session(r.access_token,+r.expires_in);
-   if(!folder)return;
-   if(!r.scope?.split(' ').includes(readScope))return notice('未取得唯讀授權，未掃描。可使用選取 PDF。');
-   $('refreshInbox').onclick=()=>scan(folder);
-   await scan(folder);
+   try{
+    if(r.error)throw Error(r.error);
+    const scopes=r.scope?.split(' ')||[];
+    if(!scopes.includes(driveScope)||(folder&&!scopes.includes(readScope)))throw Error('未取得所需授權，未同步');
+    token=r.access_token;expires=Date.now()+Number(r.expires_in)*1000;
+    const {user}=await (await api('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress,displayName)')).json();
+    if(!user?.permissionId)throw Error('無法確認 Google Drive 帳號');
+    const key=id+'.'+user.permissionId;
+    const name=user.emailAddress||user.displayName||'所選 Google 帳號';
+    if(localStorage.getItem('answer.lastAccount')!==key&&!confirm('確認將本機全部教材和閱讀資料同步到 '+name+'？請確認手機和平板使用相同帳號。'))throw Error('已取消同步');
+    account=key;activeFolder=folder;
+    $('account').textContent=name;
+    localStorage.setItem('answer.lastAccount',key);
+    localStorage.setItem('answer.inbox',folderId($('inbox').value));
+    localStorage.setItem('answer.scan',folder?'yes':'no');
+    expiryTimer=setTimeout(()=>{session();status('請重新登入');notice('授權已到期，登入後將重新同步')},Math.max(0,expires-Date.now()));
+    status();await runSync(true);
+   }catch(e){session();notice(e.message)}
   },
-  error_callback:()=>notice('登入取消或彈出視窗被阻擋')
+  error_callback:()=>{status();notice('登入取消或彈出視窗被阻擋')}
  }).requestAccessToken({prompt:'select_account'});
 };
+status();
 async function api(url,options={}){
  if(!token||Date.now()>=expires){session();throw Error('請重新登入')}
  const res=await fetch(url,{...options,headers:{Authorization:'Bearer '+token,...options.headers}});
+ if(res.status===401){session();throw Error('請重新登入')}
  if(!res.ok)throw Error('Drive '+res.status+'，請檢查登入、授權與剩餘容量');
  return res;
 }
@@ -341,10 +375,10 @@ $('pick').onclick=async()=>{
   $('drive').close();picker.setVisible(true);
  }catch(e){notice(e.message)}
 };
-async function writeDrive(meta,blob,id){
+async function writeDrive(meta,blob,id,etag){
  const boundary='answer'+crypto.randomUUID();
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: '+blob.type+'\r\n\r\n',blob,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
- return (await api('https://www.googleapis.com/upload/drive/v3/files'+(id?'/'+encodeURIComponent(id):'')+'?uploadType=multipart',{method:id?'PATCH':'POST',body})).json();
+ return (await api('https://www.googleapis.com/upload/drive/v3/files'+(id?'/'+encodeURIComponent(id):'')+'?uploadType=multipart',{method:id?'PATCH':'POST',headers:etag?{'If-Match':etag}:{},body})).json();
 }
 async function inventory(){
  const files=[];let pageToken='';
@@ -356,51 +390,128 @@ async function inventory(){
  }while(pageToken);
  return files;
 }
-async function syncBooks(){
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function metadata({freshScan,pdfBytes,blob,id,fromInbox,savedOpen,...rest}){return rest}
+function combine(d,remote,base,manual){
+ const local=metadata(d);
+ if(!remote)return local;
+ const other=metadata(remote);
+ if(!base&&d.freshScan&&!d.opened&&!d.favorite&&!d.marks)return other;
+ const result={...other};
+ function choose(a,b,old,label){
+  if(equal(a,b)||equal(a,old))return b;
+  if(equal(b,old))return a;
+  if(!manual)throw Error('兩端同時修改，請按立即同步確認差異');
+  if(confirm(d.name+' · '+label+' 有兩個版本。\n本機 '+JSON.stringify(a??'未設定').slice(0,100)+'\n雲端 '+JSON.stringify(b??'未設定').slice(0,100)+'\n確定使用雲端版本？'))return b;
+  if(confirm('改用本機版本？取消將停止同步並保留兩個版本。'))return a;
+  throw Error('尚未解決版本差異');
+ }
+ for(const k of [...Object.keys(labels),'favorite','typeOverride']){
+  result[k]=choose(local[k],other[k],base?.[k],labels[k]||k);
+ }
+ for(const k of ['marks','map']){
+  result[k]={};
+  for(const page of new Set([...Object.keys(local[k]||{}),...Object.keys(other[k]||{})])){
+   const value=choose(local[k]?.[page],other[k]?.[page],base?.[k]?.[page],(k==='marks'?'書籤':'頁碼')+' PDF '+page);
+   if(value!==undefined)result[k][page]=value;
+  }
+ }
+ const position=x=>[x?.last,x?.opened,x?.progressAt];
+ const newest=equal(position(local),position(base))?other:equal(position(other),position(base))?local:
+  (local.progressAt||local.opened||0)>(other.progressAt||other.opened||0)?local:other;
+ for(const k of ['last','opened','progressAt'])result[k]=newest[k];
+ result.updated=Math.max(local.updated||0,other.updated||0);
+ return result;
+}
+async function syncBooks(manual,batch){
  const files=await inventory();
  let folder=files.find(f=>f.appProperties.kind==='folder');
  if(!folder)folder=await (await api(driveUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'安親解答資料室',mimeType:'application/vnd.google-apps.folder',appProperties:{library:'answer8',kind:'folder'}})})).json();
- const local=new Map((await all()).map(d=>[d.hash,d]));
- const hashes=new Set([...local.keys(),...files.map(f=>f.appProperties.hash).filter(Boolean)]);
- let i=0;
+ const local=new Map((manual?await all():docs.filter(d=>batch.has(d.hash))).map(d=>[d.hash,d]));
+ const hashes=manual?new Set([...local.keys(),...files.map(f=>f.appProperties.hash).filter(Boolean)]):batch;
+ let processed=0,missing=0;
  for(const hash of hashes){
-  if(await ignored(hash)){hashes.delete(hash);continue}
+  if(await ignored(hash))continue;
   if(!/^[a-f0-9]{64}$/.test(hash))throw Error('缺少有效 PDF 指紋');
-  notice('同步教材 '+(++i)+' / '+hashes.size);
-  const d=local.get(hash),find=kind=>files.find(f=>f.appProperties.hash===hash&&f.appProperties.kind===kind);
+  let d=local.get(hash);
+  if(!manual){
+   if(!d)continue;
+   d=await store('docs','readonly',s=>s.get(d.id));
+   if(!d)continue;
+  }
+  const find=kind=>files.find(f=>f.appProperties.hash===hash&&f.appProperties.kind===kind);
   let file=find('pdf'),index=find('index');
   const meta=(kind,name)=>({name,parents:[folder.id],appProperties:{library:'answer8',hash,kind}});
   if(!file&&d&&!d.fromInbox)file=await writeDrive(meta('pdf',d.name),new Blob([d.pdfBytes||d.blob],{type:'application/pdf'}));
-  if(!d&&(!index||!file))continue;
-  const remote=index?await (await media(index.id)).json():null;
+  if(!d&&!file){missing++;continue}
+  if(!d&&!index)continue;
+  const key='base15:'+account+':'+hash;
+  const base=await setting(key);
+  const response=index?await media(index.id):null;
+  const remote=response?await response.json():null;
   if(remote&&(remote.hash!==hash||!Number.isInteger(remote.count)||remote.count<1||Object.values(remote.map||{}).some(v=>!Array.isArray(v)||!v.every(Number.isInteger))))throw Error('雲端索引格式錯誤');
-  if(remote&&d&&remote.updated===d.updated)continue;
-  if(remote&&(!d||confirm(d.name+'：兩端資料不同。確定使用雲端的分類、書籤與閱讀位置？取消則保留本機版本並詢問是否上傳。'))){
-   const pdfBytes=d?.pdfBytes||await (await media(file.id)).arrayBuffer();
+  const info=d?combine(d,remote,base,manual):metadata(remote);
+  const pdfBytes=d?.pdfBytes||await (await media(file.id)).arrayBuffer();
+  if(!d?.pdfBytes){
    const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pdfBytes)),x=>x.toString(16).padStart(2,'0')).join('');
    if(actual!==hash)throw Error('PDF 檢查失敗，未匯入');
-   const row={...remote,fromInbox:!!d?.fromInbox,id:d?.id||crypto.randomUUID(),pdfBytes};
-   await store('docs','readwrite',s=>s.put(row));
-  }else if(d&&(!remote||confirm('以本機資料覆蓋雲端索引？取消會略過這份教材。'))){
-   const {pdfBytes,blob,...info}=d;
-   await writeDrive(index?{}:meta('index',hash+'.json'),new Blob([JSON.stringify(info)],{type:'application/json'}),index?.id);
   }
+  if(!remote||!equal(info,metadata(remote))){
+   await writeDrive(index?{}:meta('index',hash+'.json'),new Blob([JSON.stringify(info)],{type:'application/json'}),index?.id,response?.headers.get('etag'));
+  }
+  const row={...info,id:d?.id||crypto.randomUUID(),fromInbox:!!d?.fromInbox,pdfBytes,savedOpen:info.opened};
+  if(await ignored(hash))continue;
+  await putSetting(key,JSON.parse(JSON.stringify(info)));
+  if(dirty.has(hash))continue;
+  if(!d||!equal(metadata(d),info)||d.freshScan){
+   await store('docs','readwrite',s=>s.put(row));
+   if(!dirty.has(hash)){
+    if(current?.id===row.id){
+     Object.assign(current,row);
+     if(document.body.classList.contains('reading')){
+      $('fav').textContent=current.favorite?'取消收藏':'收藏';
+      $('mark').textContent=current.marks?.[pg]?'編輯書籤':'新增書籤';
+     }
+    }
+    const cached=docs.find(x=>x.id===row.id);
+    if(cached)Object.assign(cached,row);
+   }
+  }
+  processed++;
  }
- notice('同步流程結束，已處理 '+i+' 份教材');
+ return {processed,missing};
 }
-$('sync').onclick=async()=>{
- if(!confirm('將本機解答備份（待匯入檔案只備份索引）到剛才選取的 Google 帳號，並下載雲端教材？'))return;
- $('drive').querySelectorAll('button').forEach(b=>b.disabled=true);
- $('drive').oncancel=e=>e.preventDefault();
- try{await syncBooks()}catch(e){notice('同步中斷：'+e.message)}
- finally{
-  $('drive').oncancel=null;
-  $('drive').querySelectorAll('button').forEach(b=>b.disabled=false);
-  docs=await all();showList();
-  $('refreshInbox').disabled=!token||!$('refreshInbox').onclick;
+async function runSync(manual){
+ if(!account||busy||(!manual&&!dirty.size))return;
+ busy=true;clearTimeout(autoTimer);
+ const batch=new Set(dirty);dirty.clear();
+ const owner=account;
+ const dialog=$('drive');
+ status('同步中');notice('正在同步…');
+ $('dismiss').disabled=true;dialog.oncancel=e=>e.preventDefault();
+ let flag='',again=false;
+ try{
+  if(manual)docs=await all();
+  const summary=manual&&activeFolder?await scan(activeFolder):'';
+  const {processed,missing}=await syncBooks(manual,batch);
+  if(owner!==account)throw Error('登入已到期');
+  if(missing)throw Error('有 '+missing+' 份索引找不到原始 PDF，請確認待匯入資料夾');
+  if(manual){docs=await all();showList()}else if(!document.body.classList.contains('reading')&&document.activeElement!==$('q'))showList()
+  if(manual)localStorage.setItem(stampKey(),Date.now());
+  else localStorage.setItem('answer.saved.'+owner,Date.now());
+  notice(summary+'已同步 '+processed+' 份教材');
+  again=dirty.size>0;
+ }catch(e){
+  if(owner===account)for(const h of batch)dirty.add(h);
+  if(manual){docs=await all();showList()}
+  flag=account?'同步未完成':'請重新登入';
+  notice(flag+'：'+e.message);
+ }finally{
+  busy=false;dialog.oncancel=null;$('dismiss').disabled=false;status(flag);
+  if(again)autoTimer=setTimeout(()=>runSync(false),1500);
  }
-};
-
+}
+$('sync').onclick=()=>runSync(true);
 const readScope='https://www.googleapis.com/auth/drive.readonly';
 function folderId(value){
  const id=value.trim().match(/^(?:https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/)?([a-zA-Z0-9_-]{10,150})\/?(?:[?#].*)?$/);
@@ -408,21 +519,11 @@ function folderId(value){
 }
 const suggested=folderId(new URLSearchParams(location.hash.slice(1)).get('inbox')||'');
 $('inbox').value=suggested||localStorage.getItem('answer.inbox')||'';
-$('autoScan').checked=!suggested&&!!$('inbox').value;
-for(const el of [$('inbox'),$('autoScan')])el.oninput=()=>{
- $('refreshInbox').disabled=true;$('refreshInbox').onclick=null;
- localStorage.removeItem('answer.inbox');
- notice('請按登入 Google 套用新設定');
-};
+$('autoScan').checked=!!$('inbox').value&&(localStorage.getItem('answer.scan')!=='no'||!!suggested);
+saved=queueSync;
 async function scan(folder){
  if(!folder||folder!==folderId($('inbox').value)||!$('autoScan').checked)return;
- const dialog=$('drive');
- const controls=[...dialog.querySelectorAll('button,input')];
- const restore=controls.map(el=>el.disabled);
- controls.forEach(el=>el.disabled=true);
- dialog.oncancel=e=>e.preventDefault();
  let added=0,removed=0,skipped=0,failed=0,pageToken='';
- try{
   notice('正在確認資料夾…');
   const info=await (await api(driveUrl+'/'+folder+'?fields=name,mimeType,trashed')).json();
   if(info.trashed||info.mimeType!=='application/vnd.google-apps.folder')throw Error('請確認資料夾連結');
@@ -443,7 +544,7 @@ async function scan(folder){
      if(fingerprint&&await ignored(fingerprint)){removed++;continue}
      if(fingerprint&&seen.has(fingerprint)){
       const d=docs.find(d=>d.hash===fingerprint);
-      if(d&&!d.fromInbox){d.fromInbox=true;await save(d)}
+      if(d&&!d.fromInbox){d.fromInbox=true;await save(d,true)}
       skipped++;continue;
      }
      notice('匯入 '+f.name);
@@ -455,14 +556,8 @@ async function scan(folder){
    }
    pageToken=page.nextPageToken;
   }while(pageToken);
-  notice(info.name+' ｜ 新增 '+added+'，重複 '+skipped+'，已移除 '+removed+'，失敗 '+failed+'。請核對分類和教材頁碼。');
- }catch(e){notice('掃描中斷，已新增 '+added+' 份。'+e.message)}
- finally{
-  controls.forEach((el,i)=>el.disabled=restore[i]);
-  $('refreshInbox').disabled=!token||!$('refreshInbox').onclick;
-  if(!token)$('pick').disabled=$('sync').disabled=true;
-  dialog.oncancel=null;showList();
- }
+  if(failed)throw Error('有 '+failed+' 份 PDF 匯入失敗，請確認原檔並重新同步');
+  return '新增 '+added+' 份，略過 '+(skipped+removed)+' 份。';
 }
 
 function hideChoices(){
